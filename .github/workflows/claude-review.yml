@@ -281,6 +281,14 @@ jobs:
           RESULT: ${{ steps.review.outputs.structured_output }}
         run: |
           set -euo pipefail
+          # The action can end its step green without running Claude, e.g.
+          # "Skipping action due to workflow validation" when a pull request
+          # changes the caller workflow. The result is then empty.
+          if ! jq -e '(.review_agents_launched | type) == "number" and (.inline_comments_posted | type) == "number"' <<<"$RESULT" >/dev/null 2>&1; then
+            echo "::error::The review returned no result, so it did not run to the end. Re-run the review."
+            echo "No review result: the review did not run to the end." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           agents=$(jq -r '.review_agents_launched' <<<"$RESULT")
           claimed=$(jq -r '.inline_comments_posted' <<<"$RESULT")
           # The review agents each instruction file requires: code.md step 1

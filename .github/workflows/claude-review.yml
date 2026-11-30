@@ -196,11 +196,17 @@ jobs:
             echo "- Previous findings: $run_dir/previous-findings.md ($(wc -l < "$run_dir/previous-findings.md") lines)"
           } > "$run_dir/context.md"
 
-          echo "review=true" >> "$GITHUB_OUTPUT"
-          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          {
+            echo "review=true"
+            echo "kind=$kind"
+            # The check after the review counts the inline comments posted
+            # from here on.
+            echo "started-at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
           echo "Review: $kind, $scope${range:+ ($range)}." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Claude review
+        id: review
         if: steps.scope.outputs.review == 'true' && steps.plan.outputs.review == 'true'
         env:
           # The review command hands its checks and reviewers to subagents. Run
@@ -244,7 +250,65 @@ jobs:
           # Sonnet for the main session and, as review/*.md asks, for the
           # subagents, to cut token use. Before 2026-11-12 the bug agents and
           # their validators ran on Opus (36 of 42 runs; median 3.56 USD).
+          #
+          # `--json-schema` makes the review end with a result the next step
+          # checks; the action fails this step when Claude returns none
+          # (base-action/src/run-claude-sdk.ts). Until 2026-11-30 a review
+          # without issues posted a "No issues found" comment instead, the
+          # only sign that it had run to the end, and every one of them
+          # reached Slack through the scheduled reminders, which cannot filter
+          # comments by author or text. `gh pr comment` is not allowed, so
+          # inline comments are the only thing a review posts.
           claude_args: >-
             --model claude-sonnet-5-5
             --append-system-prompt "You are a senior reviewer. Report a finding when you can show a concrete scenario in which the change goes wrong, and the code path that leads there (for a document: what a reader who acts on it would build wrong), and it materially affects correctness, security, data integrity, a public contract, or an explicit rule in the nearest CLAUDE.md Review criteria section. A scenario that needs a particular state (a retry, a concurrent request, a failed dependency, the first use) counts when that state can occur in production. Do not judge certainty by staying silent: the validation subagents decide whether a candidate is real. Never flag style, formatting, naming taste, or anything a linter, formatter, or type-checker already enforces; no nit-grade or consider-grade comments. You may read the wider codebase to judge a finding, but only report issues introduced or triggered by this diff; never comment on pre-existing problems on unchanged lines. Before flagging an inconsistency, grep for the established pattern and cite the file and line you compared against. One comment per unique issue; no duplicates; post a committable suggestion only when it fully fixes the issue. Idempotency: do not re-raise a point already made on this PR, and do not reopen resolved or outdated threads; never contradict your earlier review; if your assessment changed, say so once and move on. Skip generated or vendored paths and any line carrying an ai-review-ignore marker. Respect the PR stated intent; do not demand changes that conflict with its goal."
-            --allowedTools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*),mcp__github_inline_comment__create_inline_comment"
+            --json-schema '{"type":"object","properties":{"review_agents_launched":{"type":"integer","minimum":0},"inline_comments_posted":{"type":"integer","minimum":0},"summary":{"type":"string"}},"required":["review_agents_launched","inline_comments_posted","summary"],"additionalProperties":false}'
+            --allowedTools "Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*),mcp__github_inline_comment__create_inline_comment"
+
+      # A review that ends early must not look like a review without issues:
+      # with no comment either way, only this check tells them apart. It fails
+      # the job when Claude launched fewer review agents than its instructions
+      # require, or when the inline comments it says it posted are not on the
+      # pull request.
+      - name: Check the review result
+        if: steps.scope.outputs.review == 'true' && steps.plan.outputs.review == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          KIND: ${{ steps.plan.outputs.kind }}
+          STARTED_AT: ${{ steps.plan.outputs.started-at }}
+          RESULT: ${{ steps.review.outputs.structured_output }}
+        run: |
+          set -euo pipefail
+          agents=$(jq -r '.review_agents_launched' <<<"$RESULT")
+          claimed=$(jq -r '.inline_comments_posted' <<<"$RESULT")
+          # The review agents each instruction file requires: code.md step 1
+          # and docs.md step 2. code-single.md is the fallback in which the
+          # main session may review alone.
+          case "$KIND" in
+            code) required=3 ;;
+            code-single) required=0 ;;
+            docs) required=3 ;;
+            *) echo "::error::Unknown review kind: $KIND"; exit 1 ;;
+          esac
+          posted=$(gh api --paginate "repos/$REPO/pulls/$PR/comments" \
+            --jq ".[] | select(.user.login == \"claude[bot]\" and .created_at >= \"$STARTED_AT\") | .id" | wc -l)
+          {
+            echo "## Review result"
+            echo
+            echo "- Review agents launched: $agents (required: $required)"
+            echo "- Inline comments: $claimed reported, $posted on the pull request"
+            echo
+            jq -r '.summary' <<<"$RESULT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          if [ "$agents" -lt "$required" ]; then
+            echo "::error::The review launched $agents review agents; $KIND requires $required. Re-run the review."
+            status=1
+          fi
+          if [ "$claimed" -ne "$posted" ]; then
+            echo "::error::The review reported $claimed inline comments, but $posted are on the pull request. Re-run the review."
+            status=1
+          fi
+          exit "$status"

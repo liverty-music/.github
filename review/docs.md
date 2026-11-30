@@ -46,16 +46,10 @@ Follow these steps precisely:
 
 4. Keep only the validated issues.
 
-5. Output a summary to the terminal. If no issues were found, post a comment with `gh pr comment` in this format and stop (for an `increment` review, name the commits covered, as given in the context file):
-
----
-
-## Document review
-
-No issues found. Checked consistency within the change, with the living specs, and with CLAUDE.md.
-
----
+5. Output a summary to the terminal: the validated issues, or "No issues found. Checked consistency within the change, with the living specs, and with CLAUDE.md." (for an `increment` review, name the commits covered, as given in the context file). If no issues were found, do not post any comment: go to step 7.
 
 6. Otherwise post one inline comment per issue with `mcp__github_inline_comment__create_inline_comment` and `confirmed: true`: a brief description, the evidence with a link, and a suggestion block only when committing it fixes the issue entirely. Link to files with the full commit sha and a line range, e.g. `https://github.com/<owner>/<repo>/blob/<full sha>/<path>#L4-L7`. Do not post duplicates.
 
-Use gh CLI to interact with GitHub. Do not use web fetch.
+7. End the run by returning the structured result: `review_agents_launched` is the number of review agents you launched in step 2 (not the CLAUDE.md agent of step 1 or the validators of step 3), `inline_comments_posted` is the number of inline comments you posted in step 6 (0 when there were no issues), and `summary` is the summary of step 5. The workflow checks these numbers against the pull request and fails the review when they do not match, so report what you actually did.
+
+Use gh CLI to interact with GitHub. Do not use web fetch. Never post a summary or conversation comment (`gh pr comment`), with or without issues: the findings are the inline comments, and the result goes to the workflow (step 7).

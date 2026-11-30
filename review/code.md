@@ -12,7 +12,9 @@ bug that needs a particular state to occur; certainty is decided by the
 validation step, not by silence at the finding step; the plugin's agent that
 lists the CLAUDE.md files and its summary agent are dropped and its two
 CLAUDE.md agents are one, so the review agents start at once (each stage ran in
-sequence and added to the review time).
+sequence and added to the review time); a review without issues posts no
+comment, and every review ends with a structured result that the workflow
+checks.
 -->
 
 Provide a code review for a pull request. The workflow has written everything
@@ -81,7 +83,7 @@ To do this, follow these steps precisely:
    - If issues were found, list each issue with a brief description.
    - If no issues were found, state: "No issues found. Checked for bugs and CLAUDE.md compliance."
 
-   If no issues were found, post a summary comment using `gh pr comment` and stop. For an `increment` review, say which commits it covered (the range in the context file).
+   If no issues were found, do not post any comment: go to step 7. For an `increment` review, say in the summary which commits it covered (the range in the context file).
 
    If issues were found, continue to step 5.
 
@@ -94,6 +96,8 @@ To do this, follow these steps precisely:
    - Never post a committable suggestion UNLESS committing the suggestion fixes the issue entirely. If follow up steps are required, do not leave a committable suggestion.
 
    **IMPORTANT: Only post ONE comment per unique issue. Do not post duplicate comments.**
+
+7. End the run by returning the structured result: `review_agents_launched` is the number of review agents you launched in step 1 (not the validators of step 2), `inline_comments_posted` is the number of inline comments you posted in step 6 (0 when there were no issues), and `summary` is the summary of step 4. The workflow checks these numbers against the pull request and fails the review when they do not match, so report what you actually did.
 
 Use this list when evaluating issues in Steps 1 and 2 (these are false positives, do NOT flag):
 
@@ -109,16 +113,7 @@ Notes:
 - Use gh CLI to interact with GitHub (e.g., fetch pull requests, create comments). Do not use web fetch.
 - Create a todo list before starting.
 - You must cite and link each issue in inline comments (e.g., if referring to a CLAUDE.md, include a link to it).
-- If no issues are found, post a comment with the following format:
-
----
-
-## Code review
-
-No issues found. Checked for bugs and CLAUDE.md compliance.
-
----
-
+- Never post a summary or conversation comment (`gh pr comment`), with or without issues: the findings are the inline comments, and the result goes to the workflow (step 7).
 - When linking to code in inline comments, follow the following format precisely, otherwise the Markdown preview won't render correctly: https://github.com/anthropics/claude-code/blob/c21d3c10bc8e898b7ac1a2d745bdc9bc4e423afe/package.json#L10-L15
   - Requires full git sha
   - You must provide the full sha. Commands like `https://github.com/owner/repo/blob/$(git rev-parse HEAD)/foo/bar` will not work, since your comment will be directly rendered in Markdown.

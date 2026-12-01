@@ -17,6 +17,15 @@
 // contain the five repositories side by side. Renovate must be installed
 // (`npx --package renovate -- node scripts/check-automerge-policy.mjs` works).
 //
+// It checks `rebaseWhen` against the same verdicts: a pull request that merges
+// itself must keep up with its base branch (`behind-base-branch`), because the
+// rulesets require branches to be up to date, and every other pull request
+// must not (`conflicted`), because each rebase re-runs the whole CI for a
+// pull request that waits for a person. A repository rule that turns
+// `automerge` off does not undo the `rebaseWhen` the organization's rule set
+// for it, so the two have to be changed together and this check says when
+// they are not.
+//
 // It also checks the kill switch documented in renovate-runbook.md still
 // zeroes every automerge, which is the property that makes the rollback in
 // that runbook a rollback rather than a no-op.
@@ -85,6 +94,8 @@ const CASES = [
   [dep('cloud-provisioning', 'asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/api',
     { datasource: 'docker', manager: 'kustomize', updateType: 'minor' }),
     'disabled', 'changing a newTag is a deployment; bump-prod-pin.yml owns these (design D7)'],
+  [dep('cloud-provisioning', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18.0', updateType: 'minor' }),
+    'human', 'no rule automerges a Docker image in a manifest; it waits for a person'],
   [dep('cloud-provisioning', 'external-secrets', { datasource: 'helm', manager: 'kustomize', depType: 'HelmChart', updateType: 'minor' }),
     'automerge', 'stage 3: a chart minor deploys through ArgoCD, accepted while there are no users'],
   [dep('cloud-provisioning', 'argo-cd', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', updateType: 'patch' }),
@@ -126,29 +137,40 @@ const verdict = async (c, withKillSwitch) => {
     ...c,
     repository: `liverty-music/${c.repo}`,
     automerge: false,
+    rebaseWhen: preset.rebaseWhen,
     packageRules: withKillSwitch ? [...rules, ...KILL_SWITCH] : rules,
   })
-  if (resolved.enabled === false) return 'disabled'
-  return resolved.automerge === true ? 'automerge' : 'human'
+  if (resolved.enabled === false) return { kind: 'disabled' }
+  return {
+    kind: resolved.automerge === true ? 'automerge' : 'human',
+    rebaseWhen: resolved.rebaseWhen,
+  }
 }
 
 const failures = []
 for (const [c, expected, why] of CASES) {
-  const got = await verdict(c, false)
+  const { kind: got, rebaseWhen } = await verdict(c, false)
   const line = `${c.repo.padEnd(19)} ${String(c.depName ?? '(lock file)').slice(0, 55).padEnd(56)} ${String(c.updateType).padEnd(6)}`
-  if (got === expected) {
-    console.log(`  ok   ${line} ${got}`)
+  if (got !== expected) {
+    console.log(`  FAIL ${line} expected ${expected}, got ${got}`)
+    failures.push(`${c.repo}/${c.depName} (${c.updateType}): expected ${expected}, got ${got} — ${why}`)
     continue
   }
-  console.log(`  FAIL ${line} expected ${expected}, got ${got}`)
-  failures.push(`${c.repo}/${c.depName} (${c.updateType}): expected ${expected}, got ${got} — ${why}`)
+  // Only a pull request that is proposed has a branch to rebase.
+  const wantRebase = expected === 'automerge' ? 'behind-base-branch' : expected === 'human' ? 'conflicted' : undefined
+  if (wantRebase && rebaseWhen !== wantRebase) {
+    console.log(`  FAIL ${line} ${got}, rebaseWhen ${rebaseWhen} instead of ${wantRebase}`)
+    failures.push(`${c.repo}/${c.depName} (${c.updateType}): ${got} needs rebaseWhen ${wantRebase}, got ${rebaseWhen}`)
+    continue
+  }
+  console.log(`  ok   ${line} ${got}${wantRebase ? `, ${wantRebase}` : ''}`)
 }
 
 // A dependency that is `disabled` is not proposed at all, so the kill switch
 // has nothing to say about it; everything else must land on `human`.
 for (const [c, expected] of CASES) {
   if (expected === 'disabled') continue
-  const got = await verdict(c, true)
+  const { kind: got } = await verdict(c, true)
   if (got !== 'human') {
     failures.push(`kill switch did not stop ${c.repo}/${c.depName} (${c.updateType}): got ${got}`)
   }

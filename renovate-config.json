@@ -6,7 +6,8 @@
     "Built by extending config:best-practices rather than assembling rules by hand: a locally copied group does not learn about packages added upstream later, so it narrows silently while continuing to look correct. See the OpenSpec change `automate-dependency-updates`, design D14.",
     "The recurring human actions this policy implies — regenerating visual baselines after a Playwright bump, reviewing a Pulumi preview, handling an urgent fix held by the release-age delay, updating buf.lock by hand — are documented in renovate-runbook.md next to this file.",
     "The observation cycle this schedule was briefly lifted for is complete. It corrected four assumptions that could only be checked by running Renovate: `group:pulumi` does NOT group the Pulumi providers (they are grouped locally now, as noise reduction — they are not version-coupled); BSR-generated Go modules cannot be looked up at all; our own container images were being proposed for update, which would have been a deployment; and `helpers:pinGitHubActionDigests` was pinning our OWN reusable workflow, severing the `@main` reference it depends on. What the cycle CONFIRMED: `group:monorepos` works for Vitest, OpenTelemetry JS and the Node family (`node` + `@types/node` in one pull request), the Playwright custom manager matches all three of its locations, and Aurelia stays on `2.0.0-rc.2` without a local rule — so none was written.",
-    "`prHourlyLimit` is 0 (unlimited) and `prConcurrentLimit` is the only throttle. Renovate's default hourly limit is 2, and it starved the weekly window: the hosted app runs only about every four hours, so the Saturday 00:00–06:00 window gets one or two runs and each repository received two pull requests a week — in frontend both were pins, while a dozen automerge-eligible minor/patch updates sat on the dashboard as `Awaiting Schedule` for another week. An hourly limit protects CI capacity when many branches open at once; here that is already bounded by `prConcurrentLimit`, and an automerged pull request frees its slot on the first run after its checks pass. The monthly axes are affected the same way — two or four pull requests per month for every Actions, Dockerfile and mise update in a repository. The window itself was the second throttle and is widened for the same reason: with the hourly limit gone, the 2026-10-10 run stopped at exactly `prConcurrentLimit` in backend, frontend and cloud-provisioning (ten open pull requests each), and slots freed by automerge were not refilled until the next week — backend still had `google.golang.org/grpc` v1.84.0 (released 2026-09-17) awaiting schedule three windows later. `every weekend` gives about twelve runs instead of one or two, so a slot an automerge frees is taken again the same weekend; the monthly axes get the whole first day for the same reason."
+    "`prHourlyLimit` is 0 (unlimited) and `prConcurrentLimit` is the only throttle. Renovate's default hourly limit is 2, and it starved the weekly window: the hosted app runs only about every four hours, so the Saturday 00:00–06:00 window gets one or two runs and each repository received two pull requests a week — in frontend both were pins, while a dozen automerge-eligible minor/patch updates sat on the dashboard as `Awaiting Schedule` for another week. An hourly limit protects CI capacity when many branches open at once; here that is already bounded by `prConcurrentLimit`, and an automerged pull request frees its slot on the first run after its checks pass. The monthly axes are affected the same way — two or four pull requests per month for every Actions, Dockerfile and mise update in a repository. The window itself was the second throttle and is widened for the same reason: with the hourly limit gone, the 2026-10-10 run stopped at exactly `prConcurrentLimit` in backend, frontend and cloud-provisioning (ten open pull requests each), and slots freed by automerge were not refilled until the next week — backend still had `google.golang.org/grpc` v1.84.0 (released 2026-09-17) awaiting schedule three windows later. `every weekend` gives about twelve runs instead of one or two, so a slot an automerge frees is taken again the same weekend; the monthly axes get the whole first day for the same reason.",
+    "`rebaseWhen` is `conflicted` by default and `behind-base-branch` only on the rules that turn `automerge` on. The rulesets require branches to be up to date, so a pull request that merges itself has to keep up with `main`; one that waits for a person does not, and every rebase re-runs its whole CI. In cloud-provisioning, Renovate pull requests were 637 of 1,729 Actions minutes in the 5.5 days to 2026-11-30 (104 pull-request runs on 9 branches), almost all of them rebases after pushes to `main`, and a private repository is billed for those minutes. To merge a pull request that waits, press Update branch once. A repository rule that turns `automerge` off after one of these rules matched must also set `rebaseWhen: conflicted`, because merging rules does not undo it; scripts/check-automerge-policy.mjs fails when that is missing. `auto` does not help: Renovate reads the rulesets and then picks `behind-base-branch` for every pull request."
   ],
   "extends": [
     "config:best-practices"
@@ -16,7 +17,7 @@
   "automerge": false,
   "prConcurrentLimit": 10,
   "prHourlyLimit": 0,
-  "rebaseWhen": "behind-base-branch",
+  "rebaseWhen": "conflicted",
   "schedule": [
     "every weekend"
   ],
@@ -86,7 +87,8 @@
         "patch",
         "digest"
       ],
-      "automerge": true
+      "automerge": true,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "description": "STAGE 1 AUTOMERGE — npm devDependencies. Build and test tooling: a break shows up as a red pipeline on the next pull request rather than in production. Note the repository-level exclusions still win over this, because a repository's own `renovate.json` rules are evaluated after the inherited preset — `@playwright/test` is a devDependency and stays excluded in frontend, because a bump invalidates committed visual baselines that Renovate cannot regenerate.",
@@ -97,7 +99,8 @@
         "minor",
         "patch"
       ],
-      "automerge": true
+      "automerge": true,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "description": "STAGE 2 (task 10.4) — runtime npm dependencies, minor and patch. Stage 1 enabled `devDependencies`; this is the same decision extended to `dependencies`, which is where the Aurelia runtime packages, the OpenTelemetry JS family, `workbox-background-sync` and the Connect-RPC web client live. The evidence is the same evidence: these repositories gate merges on `CI Success`, which runs lint, typecheck, unit tests, the Storybook component tests against committed visual baselines, and the Playwright E2E and PWA projects. Major updates are NOT listed and therefore still inherit the global `automerge: false`. Some packages are deliberately left out and their exclusions live in `frontend/renovate.json` and `cloud-provisioning/renovate.json`, not here, because the reasons are repository-specific: `@playwright/test` invalidates committed screenshot baselines that Renovate cannot regenerate, npm `overrides` encode a judgement whose correct resolution is often removal, and a Pulumi provider cannot be judged without a preview run against production credentials. A repository's own rules are merged AFTER this preset's and later matches win, so each of those exclusions overrides this rule.",
@@ -111,7 +114,8 @@
         "minor",
         "patch"
       ],
-      "automerge": true
+      "automerge": true,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "description": "STAGE 2 (task 10.4) — Go modules, minor and patch. Covers the OpenTelemetry Go and Connect-RPC Go modules, `stripe-go`, the `zitadel/*` and `pannpers/*` libraries, and the `go-tools` group of build CLIs. `backend` runs `go build`, `go test` and `golangci-lint` behind `CI Success`, with `postUpdateOptions: [gomodTidy]` so the module graph is settled in the same commit. The BSR-generated modules cannot reach this rule: `buf.build/gen/go/**` is `enabled: false` in `backend/renovate.json` — `liverty-music/schema/*` by policy, because it advances with the OpenSpec change and its code migration, and `pocketsign/apis/*` because Renovate cannot resolve its version format at all. Task 10.4 lists the pocketsign SDK as a family to enable; it is not enabled and cannot be, and the manual bump in the runbook remains its only path. `digest` covers pseudo-version modules such as `google.golang.org/genproto`, whose updates are commit moves rather than versions; they pass the same gate, and leaving them out produced two hand merges a week.",
@@ -123,7 +127,8 @@
         "patch",
         "digest"
       ],
-      "automerge": true
+      "automerge": true,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "description": "The Go version itself is patch-only (task 10.5), so `1.27.1 -> 1.27.2` merges unattended and `1.27 -> 1.28` waits for a person. This is not caution about Renovate — it is Go's numbering. A Go `1.N` release is a language release with a new compiler, garbage collector and standard library, which every other ecosystem would call a major; only the third component is a patch release. Renovate classifies it as `minor`, so the general gomod rule above would automerge it. This rule is placed after that one and wins. It matches on the `golang-version` datasource rather than on the name `go`, because that is what actually identifies the Go release: the gomod manager emits both the `go` and the `toolchain` directive as `depName: \"go\"` with `datasource: \"golang-version\"`, and matching the datasource cannot be confused with a Go module that happens to be named `go`. The other Go declarations are unaffected and are meant to be: `golang:1.27-alpine` is a Docker tag at major.minor precision that a patch release does not move, and `.golangci.yml` no longer pins a version at all — it reads `go.mod`. Node needs no equivalent rule: `.nvmrc` holds a major only (`26`; `24` in this repository, whose only Node consumer is the Renovate CLI and its `engines.node` of `^24`), `engines.node` is a range and `node:26-alpine` is a major tag (its digest moves through the digest rule above), so none of them receives a patch update; the only Node dependency at full precision is `@types/node`, a devDependency already covered by stage 1.",
@@ -133,7 +138,8 @@
       "matchUpdateTypes": [
         "minor"
       ],
-      "automerge": false
+      "automerge": false,
+      "rebaseWhen": "conflicted"
     },
     {
       "description": "STAGE 3 — Helm charts rendered by kustomize (`helmCharts:` in k8s/namespaces/**/kustomization.yaml), minor and patch. This REVERSES an earlier decision recorded in scripts/check-automerge-policy.mjs (\"ArgoCD syncs the cluster from these; never enabled for automerge\"): merging one of these is a deployment, because ArgoCD syncs the cluster from main. It was reversed deliberately while the product has no users and verifying in production is acceptable. Majors still wait for a person. `depType: HelmChart` matches both https and OCI chart repositories (the latter resolve through the docker datasource) and nothing else the kustomize manager detects — our own image tags stay disabled in cloud-provisioning/renovate.json. Revisit when the product has users.",
@@ -147,21 +153,24 @@
         "minor",
         "patch"
       ],
-      "automerge": true
+      "automerge": true,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "description": "Lock file maintenance automerges. It re-resolves every range within package.json, so it can move transitive packages and any direct dependency declared with a range; `CI Success` gates the merge exactly as it does for the per-package updates, and a lock that breaks a test does not merge (frontend#650 failed Storybook and stayed open). A repository whose ranged direct dependencies must not move unattended opts out in its own renovate.json — cloud-provisioning does, for the Pulumi providers.",
       "matchUpdateTypes": [
         "lockFileMaintenance"
       ],
-      "automerge": true
+      "automerge": true,
+      "rebaseWhen": "behind-base-branch"
     },
     {
       "description": "PERMANENT: the .github repository never automerges. It has no GitHubRepositoryComponent in cloud-provisioning, so it has no branch protection, no required status checks and no CI of its own — an automerge there would land with no gate whatsoever, which is the opposite of the policy this configuration implements. Renovate still raises pull requests for its GitHub Actions; a human merges them. Removing this rule requires first giving .github its own CI and protection (design D11, follow-up 12.4).",
       "matchRepositories": [
         "liverty-music/.github"
       ],
-      "automerge": false
+      "automerge": false,
+      "rebaseWhen": "conflicted"
     }
   ]
 }

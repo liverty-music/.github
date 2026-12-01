@@ -205,6 +205,32 @@ because it should not be bumped. Seeing it here IS the prompt to bump it — see
 
 ---
 
+## A pull request that waits for a person is behind `main`
+
+**Why:** Renovate rebases a pull request onto `main` only when it merges itself
+(`rebaseWhen: behind-base-branch` on the rules that turn `automerge` on) or when
+it conflicts (`conflicted`, the default). A pull request that waits for you — a
+Pulumi provider group, a lock file refresh, a Playwright bump, a Zitadel server
+upgrade, a major — is left alone, because every rebase re-runs its whole CI and
+a private repository is billed for those minutes. The rulesets require branches
+to be up to date, so GitHub shows such a pull request as behind `main` and
+blocks the merge.
+
+**What to do:** press **Update branch** on the pull request, wait for CI once,
+then merge. Renovate does not mind a branch it did not rebase itself, because
+it only rebases when it has to.
+
+**If you add a rule that turns `automerge` off** for something an earlier
+automerge rule matches (a group you review by hand, for instance), set
+`"rebaseWhen": "conflicted"` on it too. The earlier rule's `behind-base-branch`
+survives otherwise and the pull request is rebased after every push to `main`.
+`scripts/check-automerge-policy.mjs` fails when a dependency it lists ends up
+with the wrong pair. The kill switch below turns `automerge` off but leaves
+`rebaseWhen`, so while it is in place the pull requests it stops keep being
+rebased; that is temporary and harmless.
+
+---
+
 ## Turning automerge off in a hurry
 
 One commit, appending these two rules to the END of `packageRules` in

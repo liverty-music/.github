@@ -79,12 +79,15 @@ every preview, including one taken right after a successful `pulumi up`:
 | prod | `liverty-music-oidc-settings` (`zitadel:DefaultOidcSettings`) | `accessTokenLifetime` | The program writes `0h30m0s`; Zitadel returns `30m0s` |
 | prod | `instance-default-login-policy` (`zitadel:DefaultLoginPolicy`) | `multiFactors`, `secondFactors` | Zitadel keeps factors the program does not declare |
 | prod | `specification` (`github:Repository`) | `template` | GitHub uses `template` at creation only and never returns it |
+| prod | `github-provider` and the four `github-provider-<repository>-prod` providers (`pulumi:providers:github`) | `token` (`- token: [secret]`) | Seen in a **local** `--refresh --run-program` preview on 2026-12-01, taken from a current `main` after a successful prod `pulumi up`. The state holds a `token` input (375 characters) that the program no longer sets: `appAuth` is its only credential and no `GITHUB_TOKEN` is set in the local shell, in `src/`, or in the ESC `environmentVariables`. Where that value comes from is not established. It is not a provider upgrade |
 
 Measured on 2026-10-12: prod `pulumi up` (version 260) succeeded, and a
 `--refresh --run-program` preview minutes later listed exactly these, with dev
 showing only its `deployment-settings-dev` row. The two resources this section
 named before (`organizer-media-backend-bucket`, `dashboard-zitadel-observability`)
 no longer appear.
+
+Measured again on 2026-12-01 (prod `pulumi up`, version 313, then a local `--refresh --run-program` preview of `main`): 583 unchanged and 10 updates, which are the rows above (the provider row counts five).
 
 Compare a pull request's preview against this baseline rather than against an
 empty one, and treat anything beyond it as attributable to the pull request. If

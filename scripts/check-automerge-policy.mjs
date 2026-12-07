@@ -96,6 +96,8 @@ const CASES = [
     'disabled', 'changing a newTag is a deployment; bump-prod-pin.yml owns these (design D7)'],
   [dep('cloud-provisioning', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18.0', updateType: 'minor' }),
     'human', 'no rule automerges a Docker image in a manifest; it waits for a person'],
+  [dep('backend', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18', updateType: 'digest' }),
+    'automerge', 'an Atlas scratch database image moves with the CI and compose digest in one pull request'],
   [dep('cloud-provisioning', 'external-secrets', { datasource: 'helm', manager: 'kustomize', depType: 'HelmChart', updateType: 'minor' }),
     'automerge', 'stage 3: a chart minor deploys through ArgoCD, accepted while there are no users'],
   [dep('cloud-provisioning', 'argo-cd', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', updateType: 'patch' }),

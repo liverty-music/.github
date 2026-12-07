@@ -51,12 +51,15 @@ stacks.
 
 ```bash
 cd cloud-provisioning
+export GOOGLE_CLOUD_QUOTA_PROJECT=liverty-music-prod USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=liverty-music-prod
 pulumi preview -s prod --diff --refresh --run-program
 pulumi preview -s dev --diff --refresh --run-program
 ```
 
 `--refresh --run-program` is not optional: without them a provider bump shows
-false diffs, and the provider's own upgrade guides assume both.
+false diffs, and the provider's own upgrade guides assume both. The `export`
+line names the project billed for API quota: with a personal login, Cloud
+Quotas refuses the refresh of the quota preferences (403) without it.
 
 For a major provider version, run the `provider-upgrade` skill of the `pulumi`
 plugin instead (cloud-provisioning enables it in `.claude/settings.json`). It
@@ -74,7 +77,6 @@ every preview, including one taken right after a successful `pulumi up`:
 
 | Stack | Resource | Field | Why it never settles |
 |---|---|---|---|
-| prod, dev | `deployment-settings-<stack>` (`pulumiservice:DeploymentSettings`) | `vcs` | Pulumi Cloud adds a `vcs` block next to the `github` one the program sets; the program deliberately omits `vcs` (see `deployment-settings.ts`). Pull-request previews are unaffected |
 | prod | `pannpers` (`zitadel:HumanUser`) | `firstName`, `preferredLanguage` | The admin Google IdP has `isAutoUpdate: true`, so each sign-in overwrites the profile with the Google account's |
 | prod | `liverty-music-oidc-settings` (`zitadel:DefaultOidcSettings`) | `accessTokenLifetime` | The program writes `0h30m0s`; Zitadel returns `30m0s` |
 | prod | `instance-default-login-policy` (`zitadel:DefaultLoginPolicy`) | `multiFactors`, `secondFactors` | Zitadel keeps factors the program does not declare |
@@ -88,6 +90,10 @@ named before (`organizer-media-backend-bucket`, `dashboard-zitadel-observability
 no longer appear.
 
 Measured again on 2026-12-01 (prod `pulumi up`, version 313, then a local `--refresh --run-program` preview of `main`): 583 unchanged and 10 updates, which are the rows above (the provider row counts five).
+
+Since `@pulumi/pulumiservice` 1.10.1 (cloud-provisioning#841, 2026-12-07) the
+`deployment-settings-<stack>` row that this table used to hold no longer shows
+a diff.
 
 Compare a pull request's preview against this baseline rather than against an
 empty one, and treat anything beyond it as attributable to the pull request. If

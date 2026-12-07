@@ -217,7 +217,7 @@ jobs:
           # (https://code.claude.com/docs/en/subagents, "Let Claude wait for a
           # subagent").
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        uses: anthropics/claude-code-action@cfc3eb22bfed5c26ef66e3223c982af27e4524de # v1
+        uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Renovate's pull requests are reviewed like anyone else's. Without

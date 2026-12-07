@@ -89,7 +89,7 @@ showing only its `deployment-settings-dev` row. The two resources this section
 named before (`organizer-media-backend-bucket`, `dashboard-zitadel-observability`)
 no longer appear.
 
-Measured again on 2026-12-01 (prod `pulumi up`, version 313, then a local `--refresh --run-program` preview of `main`): 583 unchanged and 10 updates, which are the rows above (the provider row counts five).
+Measured again on 2026-12-01 (prod `pulumi up`, version 313, then a local `--refresh --run-program` preview of `main`): 583 unchanged and 10 updates: the rows above (the provider row counts five) and `deployment-settings-prod`.
 
 Since `@pulumi/pulumiservice` 1.10.1 (cloud-provisioning#841, 2026-12-07) the
 `deployment-settings-<stack>` row that this table used to hold no longer shows

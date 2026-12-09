@@ -165,7 +165,11 @@ jobs:
           # else (one code line, a file of another type, a rename, a binary
           # file, a directive comment such as `//go:generate`, `// @ts-ignore`
           # or `// eslint-disable`, whose text changes behaviour) stays `code`
-          # with its 3 agents. A plain comment is `//` followed by a space, so
+          # with its 3 agents (any `// @...` line other than `// @spec`, and any
+          # line naming a disable, enable, ignore or expect-error pragma, is a
+          # directive). Known limit: a `//` line or blank line inside a multi-line
+          # string or JSX text is read as a comment; the diff alone cannot tell,
+          # and the PR still gets the code-single review. A plain comment is `//` followed by a space, so
           # `///` (triple-slash directive), `//export` and `//line` stay `code`.
           # If the diff cannot be read, it stays `code`.
           if [ "$kind" = code ]; then
@@ -178,7 +182,7 @@ jobs:
                 /^[-+]/ {
                   line = substr($0, 2)
                   if (line ~ /^[ \t]*$/) next
-                  if (!ok || line !~ /^[ \t]*\/\/([ \t]|$)/ || line ~ /^[ \t]*\/\/[ \t]*(go:|@ts-|eslint|prettier|biome|nolint|istanbul|c8 |\+build|#)/) bad = 1
+                  if (!ok || line !~ /^[ \t]*\/\/([ \t]|$)/ || line ~ /^[ \t]*\/\/[ \t]*(go:|nolint|c8 |\+build|#)/ || (line ~ /^[ \t]*\/\/[ \t]*@/ && line !~ /^[ \t]*\/\/[ \t]*@spec[ \t]/) || line ~ /-(disable|enable|ignore)|ignore (next|start|stop|file)|expect-error|eslint|prettier|biome|istanbul/) bad = 1
                 }
                 END { exit bad }
               ' <<<"$diff"; then

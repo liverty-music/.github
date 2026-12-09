@@ -154,6 +154,37 @@ jobs:
             kind=code-single
           fi
 
+          # A pull request whose every changed line is blank or a whole-line
+          # `//` comment, in a file type that has no other meaning for such a
+          # line, changes no behaviour, and the three review agents had
+          # nothing to find. The model, told that agents are required even for
+          # a small change, still launched none on frontend#1247 (a test
+          # comment) three times, and the gate below correctly failed each run.
+          # The rule is computed here, not left to the model: it takes the
+          # lighter code-single review, which requires no agents. Anything
+          # else (one code line, a file of another type, a rename, a binary
+          # file, a directive comment such as `//go:generate`, `// @ts-ignore`
+          # or `// eslint-disable`, whose text changes behaviour) stays `code`
+          # with its 3 agents. If the diff cannot be read, it stays `code`.
+          if [ "$kind" = code ]; then
+            if diff=$(gh pr diff "$PR" --repo "$REPO") && [ -n "$diff" ] \
+              && awk '
+                /^diff --git / { hunk = 0; ok = ($0 ~ /\.(ts|tsx|js|jsx|mjs|cjs|go|proto)$/); next }
+                /^@@/ { hunk = 1; next }
+                !hunk && /^(rename|copy|new mode|old mode|deleted file|new file|Binary|GIT binary)/ { bad = 1; next }
+                !hunk { next }
+                /^[-+]/ {
+                  line = substr($0, 2)
+                  if (line ~ /^[ \t]*$/) next
+                  if (!ok || line !~ /^[ \t]*\/\// || line ~ /^[ \t]*\/\/[ \t]*(go:|@ts-|eslint|prettier|biome|nolint|istanbul|c8 |\+build|#)/) bad = 1
+                }
+                END { exit bad }
+              ' <<<"$diff"; then
+              kind=code-single
+              echo "Comment-only diff: every changed line is a blank line or a plain // comment." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
           scope=full
           range=""
           if [ "$ACTION" = synchronize ]; then
@@ -293,7 +324,9 @@ jobs:
           claimed=$(jq -r '.inline_comments_posted' <<<"$RESULT")
           # The review agents each instruction file requires: code.md step 1
           # and docs.md step 2. code-single.md is the fallback in which the
-          # main session may review alone.
+          # main session may review alone; the plan step also picks it for a
+          # diff of comments only (see "A pull request whose every changed
+          # line" there).
           case "$KIND" in
             code) required=3 ;;
             code-single) required=0 ;;

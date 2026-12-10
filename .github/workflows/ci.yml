@@ -109,10 +109,22 @@ jobs:
       - name: Check the automerge policy
         run: node repos/.github/scripts/check-automerge-policy.mjs repos
 
+  # claude-review.yml in every repository runs this classifier from `main`, so
+  # a defect in it reaches all of them on merge.
+  review-classifier:
+    name: Review Classifier
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout .github
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Test the comment-only classification
+        run: python3 scripts/test_comment_only.py -v
+
   ci-success:
     name: CI Success
     runs-on: ubuntu-latest
-    needs: [renovate-policy]
+    needs: [renovate-policy, review-classifier]
     if: always()
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

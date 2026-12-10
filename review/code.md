@@ -39,9 +39,9 @@ contradict them. If the increment fixes one, say nothing about it.
 - Give every subagent the pull request title and description, the scope, and the paths of the increment diff and the previous-findings file.
 
 **The subagents are required.** (The workflow routes a pull request whose
-every changed line is blank or a plain `//` comment to `code-single.md`
-instead, by a rule it computes from the diff; every other pull request that
-reaches this file needs the agents, however small.) Steps 1 and 2 below launch subagents. You must
+every changed line is blank or a plain `//` or YAML `#` comment to
+`code-single.md` instead, by the rule in `comment_only.py`; every other pull
+request that reaches this file needs the agents, however small.) Steps 1 and 2 below launch subagents. You must
 launch them, even when the change looks small or you have already read all of
 it. Do not review the diff yourself in place of the review agents. When step 1
 returns candidate issues, do not end the run before the validation subagents of

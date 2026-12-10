@@ -137,6 +137,7 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           ACTION: ${{ github.event.action }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
           PROFILE: ${{ inputs.review-profile }}
@@ -155,39 +156,27 @@ jobs:
           fi
 
           # A pull request whose every changed line is blank or a whole-line
-          # `//` comment, in a file type that has no other meaning for such a
-          # line, changes no behaviour, and the three review agents had
-          # nothing to find. The model, told that agents are required even for
-          # a small change, still launched none on frontend#1247 (a test
-          # comment) three times, and the gate below correctly failed each run.
-          # The rule is computed here, not left to the model: it takes the
-          # lighter code-single review, which requires no agents. Anything
-          # else (one code line, a file of another type, a rename, a binary
-          # file, a directive comment such as `//go:generate`, `// @ts-ignore`
-          # or `// eslint-disable`, whose text changes behaviour) stays `code`
-          # with its 3 agents (any `// @...` line other than `// @spec`, and any
-          # line naming a disable, enable, ignore or expect-error pragma, is a
-          # directive). Known limit: a `//` line or blank line inside a multi-line
-          # string or JSX text is read as a comment; the diff alone cannot tell,
-          # and the PR still gets the code-single review. A plain comment is `//` followed by a space, so
-          # `///` (triple-slash directive), `//export` and `//line` stay `code`.
-          # If the diff cannot be read, it stays `code`.
+          # comment (`//` in TypeScript, JavaScript, Go and proto, `#` in
+          # YAML) changes no behaviour, and the three review agents had nothing
+          # to find. The model, told that agents are required even for a small
+          # change, still launched none on frontend#1247 (a test comment) and
+          # frontend#1251 (a workflow comment), and the gate below correctly
+          # failed each run. The rule is computed by review/comment_only.py,
+          # not left to the model: such a pull request takes the lighter
+          # code-single review, which requires no agents. Anything else (a code
+          # line, another file type, a rename, a directive comment, a `#` line
+          # inside a YAML block scalar such as a `run:` script) stays `code`
+          # with its 3 agents. If the check cannot run, it stays `code`.
           if [ "$kind" = code ]; then
             if diff=$(gh pr diff "$PR" --repo "$REPO") && [ -n "$diff" ] \
-              && awk '
-                /^diff --git / { hunk = 0; ok = ($0 ~ /\.(ts|tsx|js|jsx|mjs|cjs|go|proto)$/); next }
-                /^@@/ { hunk = 1; next }
-                !hunk && /^(rename|copy|new mode|old mode|deleted file|new file|Binary|GIT binary)/ { bad = 1; next }
-                !hunk { next }
-                /^[-+]/ {
-                  line = substr($0, 2)
-                  if (line ~ /^[ \t]*$/) next
-                  if (!ok || line !~ /^[ \t]*\/\/([ \t]|$)/ || line ~ /^[ \t]*\/\/[ \t]*(go:|nolint|c8 |\+build|#)/ || (line ~ /^[ \t]*\/\/[ \t]*@/ && line !~ /^[ \t]*\/\/[ \t]*@spec[ \t]/) || line ~ /-(disable|enable|ignore)|ignore (next|start|stop|file)|expect-error|eslint|prettier|biome|istanbul/) bad = 1
-                }
-                END { exit bad }
-              ' <<<"$diff"; then
-              kind=code-single
-              echo "Comment-only diff: every changed line is a blank line or a plain // comment." >> "$GITHUB_STEP_SUMMARY"
+              && verdict=$(python3 -I .review-kit/kit/review/comment_only.py \
+                --repo "$REPO" --base "$BASE_SHA" --head "$HEAD_SHA" <<<"$diff"); then
+              echo "Comment-only check: $verdict" >> "$GITHUB_STEP_SUMMARY"
+              if [ "$verdict" = comment-only ]; then
+                kind=code-single
+              fi
+            else
+              echo "::warning::Could not check for a comment-only diff; reviewing it as code."
             fi
           fi
 

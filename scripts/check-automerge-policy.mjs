@@ -67,28 +67,36 @@ const KILL_SWITCH = [
 // depName, and every field a rule in this organization matches on.
 const dep = (repo, depName, extra) => ({ repo, depName, packageName: depName, ...extra })
 const npm = { datasource: 'npm', manager: 'npm' }
+// frontend installs with Bun, so Renovate reads its package.json with the `bun`
+// manager, not `npm`. A case has to name the manager Renovate really uses, or it
+// passes while the real dependency falls outside the rules.
+const bun = { datasource: 'npm', manager: 'bun' }
 const gomod = { datasource: 'go', manager: 'gomod', depType: 'require' }
 
 // `expect` is what the dependency is allowed to do, and each entry names the
 // decision it encodes. 'disabled' means Renovate must not propose it at all.
 const CASES = [
-  [dep('frontend', 'vite-plugin-pwa', { ...npm, depType: 'devDependencies', updateType: 'minor' }),
+  [dep('frontend', 'vite-plugin-pwa', { ...bun, depType: 'devDependencies', updateType: 'minor' }),
     'automerge', 'install prompt and caching are covered in CI; the hold was lifted in frontend#817'],
-  [dep('frontend', '@playwright/test', { ...npm, depType: 'devDependencies', updateType: 'minor' }),
+  [dep('frontend', '@playwright/test', { ...bun, depType: 'devDependencies', updateType: 'minor' }),
     'human', 'invalidates committed screenshot baselines Renovate cannot regenerate'],
   [dep('frontend', 'mcr.microsoft.com/playwright',
     { datasource: 'docker', manager: 'github-actions', updateType: 'minor' }),
     'disabled', 'the custom manager moves this tag with @playwright/test; a second path would split them'],
-  [dep('frontend', 'fflate', { ...npm, depType: 'overrides', updateType: 'minor' }),
+  [dep('frontend', 'fflate', { ...bun, depType: 'overrides', updateType: 'minor' }),
     'human', 'an override is resolved by removal as often as by upgrade'],
-  [dep('frontend', 'posthog-js', { ...npm, depType: 'dependencies', updateType: 'major' }),
+  [dep('frontend', 'posthog-js', { ...bun, depType: 'dependencies', updateType: 'major' }),
     'human', 'no major update automerges'],
-  [dep('frontend', 'workbox-precaching', { ...npm, depType: 'devDependencies', updateType: 'minor' }),
+  [dep('frontend', 'workbox-precaching', { ...bun, depType: 'devDependencies', updateType: 'minor' }),
     'automerge', 'the pwa Playwright project covers what a workbox upgrade breaks'],
-  [dep('frontend', 'workbox-background-sync', { ...npm, depType: 'dependencies', updateType: 'minor' }),
+  [dep('frontend', 'workbox-background-sync', { ...bun, depType: 'dependencies', updateType: 'minor' }),
     'automerge', 'same family as workbox-precaching, different depType — both must agree'],
-  [dep('frontend', 'aurelia', { ...npm, depType: 'dependencies', updateType: 'minor' }),
+  [dep('frontend', 'aurelia', { ...bun, depType: 'dependencies', updateType: 'minor' }),
     'automerge', 'app-shell tests repaired in task 2.8 (design D17)'],
+  [dep('frontend', '@fontsource/anton', { ...bun, depType: 'dependencies', updateType: 'patch' }),
+    'automerge', 'a runtime patch merges itself whichever tool installs it (frontend#1275 waited for a person)'],
+  [dep('cloud-provisioning', '@google-cloud/pubsub', { ...npm, depType: 'dependencies', updateType: 'minor' }),
+    'automerge', 'the npm manager stays covered beside bun'],
   [dep('cloud-provisioning', '@pulumi/gcp', { ...npm, depType: 'dependencies', updateType: 'minor' }),
     'human', 'needs a pulumi preview a reviewer runs themselves (design D6)'],
   [dep('cloud-provisioning', 'asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/api',
@@ -104,7 +112,7 @@ const CASES = [
     'automerge', 'an OCI chart resolves through the docker datasource and must match the same rule'],
   [dep('cloud-provisioning', 'reloader', { datasource: 'helm', manager: 'kustomize', depType: 'HelmChart', updateType: 'major' }),
     'human', 'no major update automerges'],
-  [{ repo: 'frontend', manager: 'npm', updateType: 'lockFileMaintenance' },
+  [{ repo: 'frontend', manager: 'bun', updateType: 'lockFileMaintenance' },
     'automerge', 'CI Success gates a lock refresh like any other update'],
   [{ repo: 'cloud-provisioning', manager: 'npm', updateType: 'lockFileMaintenance' },
     'human', 'a lock refresh would move the ranged Pulumi providers past their preview gate'],

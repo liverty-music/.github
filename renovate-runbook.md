@@ -16,27 +16,24 @@ overriding anything — each of these is deliberate.
 This PR is excluded from automerge for exactly this reason.
 
 **What to do** — regenerate the baselines *inside the pinned container*, so the
-renderer matches the one CI validates with:
+renderer matches the one CI validates with. The command is in the `visual-baselines`
+skill of the frontend repository (`.claude/skills/visual-baselines/SKILL.md`), which
+is its only home; run it with the Playwright version the PR proposes. Renovate has
+already moved that version in `package.json`, the CI image `Dockerfile` and the
+commands written in the docs, so take it from the PR.
 
-```bash
-cd frontend
-docker run --rm -v "$PWD":/work -w /work -e HOME=/tmp \
-  mcr.microsoft.com/playwright:v<NEW_VERSION>-noble \
-  npx vitest run --project=storybook --update
-```
+Two things the PR cannot show you:
 
-Use the version the PR proposes, not the one currently in `AGENTS.md` — the PR
-updates that line too, and all three locations (`package.json`, `ci.yaml`,
-`AGENTS.md`) move together.
+- Run every Storybook project that owns baselines, not only `storybook`:
+  `storybook-ja` compares the stories tagged `japanese` with baselines of its own
+  (`<name>-ja`). With only `storybook` regenerated, the CI job fails on those.
+- A Vitest major can change the screenshots too, apart from the browser: Vitest 5
+  stopped scaling the tester frame, so every baseline became 1.25 times wider
+  (frontend#1277, 2026-12-15).
 
 Then review the PNG diffs in the PR. **Look at them.** A rendering change that
 is not explained by the upgrade is the finding; adopting the new baselines
 without looking converts a regression test into a rubber stamp.
-
-> The container runs as root and will leave root-owned `node_modules/.vite-temp`,
-> `.vite` and `.cache` behind, after which local `make test` fails with `EACCES`.
-> Either add `--user $(id -u):$(id -g)`, or clean up afterwards:
-> `docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v<NEW_VERSION>-noble rm -rf node_modules/.vite-temp node_modules/.vite node_modules/.cache`
 
 ---
 
@@ -90,6 +87,19 @@ named before (`organizer-media-backend-bucket`, `dashboard-zitadel-observability
 no longer appear.
 
 Measured again on 2026-12-01 (prod `pulumi up`, version 313, then a local `--refresh --run-program` preview of `main`): 583 unchanged and 10 updates: the rows above (the provider row counts five) and `deployment-settings-prod`.
+
+Measured on 2026-12-16 (a local `--refresh --run-program` preview of `main` at
+`9ff1afa1`; the prod stack's last update was 2026-12-11): 633 unchanged and 10
+updates. Nine are the rows above (the provider row counts five). The tenth is
+new: `cloud-provisioning` (`github:Repository`) shows `vulnerabilityAlerts:
+false => true`, and `specification` lists the same field next to `template`.
+Dependabot alerts are off on both repositories (`gh api
+repos/liverty-music/<repo>/vulnerability-alerts` answers 404, and 204 on
+`backend` and `frontend`), while the program sets `vulnerabilityAlerts: true`
+(`src/github/components/organization.ts`). This is drift, not noise that never
+settles: whether an earlier `pulumi up` never turned them on or someone switched
+them off later is not known, and the dev stack was not measured (it is stopped).
+Remove these two rows from the baseline once `pulumi up` has turned the alerts on.
 
 Since `@pulumi/pulumiservice` 1.10.1 (cloud-provisioning#841, 2026-12-07) the
 `deployment-settings-<stack>` row that this table used to hold no longer shows

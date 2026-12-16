@@ -89,17 +89,18 @@ no longer appear.
 Measured again on 2026-12-01 (prod `pulumi up`, version 313, then a local `--refresh --run-program` preview of `main`): 583 unchanged and 10 updates: the rows above (the provider row counts five) and `deployment-settings-prod`.
 
 Measured on 2026-12-16 (a local `--refresh --run-program` preview of `main` at
-`9ff1afa1`; the prod stack's last update was 2026-12-11): 633 unchanged and 10
-updates. Nine are the rows above (the provider row counts five). The tenth is
-new: `cloud-provisioning` (`github:Repository`) shows `vulnerabilityAlerts:
-false => true`, and `specification` lists the same field next to `template`.
-Dependabot alerts are off on both repositories (`gh api
-repos/liverty-music/<repo>/vulnerability-alerts` answers 404, and 204 on
-`backend` and `frontend`), while the program sets `vulnerabilityAlerts: true`
-(`src/github/components/organization.ts`). This is drift, not noise that never
-settles: whether an earlier `pulumi up` never turned them on or someone switched
-them off later is not known, and the dev stack was not measured (it is stopped).
-Remove these two rows from the baseline once `pulumi up` has turned the alerts on.
+`caa13c26`): 634 unchanged and 9 updates, exactly the rows above (the provider
+row counts five).
+
+The first preview of that day listed a tenth: `vulnerabilityAlerts: false =>
+true` on `cloud-provisioning` and `specification`. Dependabot alerts had been
+switched off on those two repositories outside Pulumi, while the stack's state
+still said `true`. A plain `pulumi up` (a Pulumi Cloud deployment) does not read
+the live setting, so it saw no difference and did nothing; only a preview with
+`--refresh` showed the drift. It was fixed with `gh api -X PUT
+repos/liverty-music/<repo>/vulnerability-alerts` (204 afterwards), after which
+the preview listed only the nine rows. Who switched the alerts off is not
+known. A row beyond this table is drift to explain, not part of the baseline.
 
 Since `@pulumi/pulumiservice` 1.10.1 (cloud-provisioning#841, 2026-12-07) the
 `deployment-settings-<stack>` row that this table used to hold no longer shows

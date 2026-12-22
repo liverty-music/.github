@@ -155,31 +155,6 @@ jobs:
             kind=code-single
           fi
 
-          # A pull request whose every changed line is blank or a whole-line
-          # comment (`//` in TypeScript, JavaScript, Go and proto, `#` in
-          # YAML) changes no behaviour, and the three review agents had nothing
-          # to find. The model, told that agents are required even for a small
-          # change, still launched none on frontend#1247 (a test comment) and
-          # frontend#1251 (a workflow comment), and the gate below correctly
-          # failed each run. The rule is computed by review/comment_only.py,
-          # not left to the model: such a pull request takes the lighter
-          # code-single review, which requires no agents. Anything else (a code
-          # line, another file type, a rename, a directive comment, a `#` line
-          # inside a YAML block scalar such as a `run:` script) stays `code`
-          # with its 3 agents. If the check cannot run, it stays `code`.
-          if [ "$kind" = code ]; then
-            if diff=$(gh pr diff "$PR" --repo "$REPO") && [ -n "$diff" ] \
-              && verdict=$(python3 -I .review-kit/kit/review/comment_only.py \
-                --repo "$REPO" --base "$BASE_SHA" --head "$HEAD_SHA" <<<"$diff"); then
-              echo "Comment-only check: $verdict" >> "$GITHUB_STEP_SUMMARY"
-              if [ "$verdict" = comment-only ]; then
-                kind=code-single
-              fi
-            else
-              echo "::warning::Could not check for a comment-only diff; reviewing it as code."
-            fi
-          fi
-
           scope=full
           range=""
           if [ "$ACTION" = synchronize ]; then
@@ -199,6 +174,40 @@ jobs:
                     range="$last..$HEAD_SHA"
                   fi ;;
               esac
+            fi
+          fi
+
+          # A diff whose every changed line is blank or a whole-line comment
+          # (`//` in TypeScript, JavaScript, Go and proto, `#` in YAML) changes
+          # no behaviour, and the three review agents have nothing to find. The
+          # model, told that agents are required even for a small change, still
+          # launched none on frontend#1247 (a test comment) and frontend#1251 (a
+          # workflow comment), and the gate below correctly failed each run. The
+          # rule is computed by review/comment_only.py, not left to the model:
+          # such a diff takes the lighter code-single review, which requires no
+          # agents. It reads the diff in scope, so a push of comments onto a
+          # pull request already reviewed as code counts too (backend#1114).
+          # Anything else (a code line, another file type, a rename, a directive
+          # comment, a `#` line inside a YAML block scalar such as a `run:`
+          # script) stays `code` with its 3 agents. If the check cannot run, it
+          # stays `code`.
+          if [ "$kind" = code ]; then
+            if [ "$scope" = increment ]; then
+              scope_base=$last
+              diff=$(cat "$run_dir/increment.diff")
+            else
+              scope_base=$BASE_SHA
+              diff=$(gh pr diff "$PR" --repo "$REPO") || diff=""
+            fi
+            if [ -n "$diff" ] \
+              && verdict=$(python3 -I .review-kit/kit/review/comment_only.py \
+                --repo "$REPO" --base "$scope_base" --head "$HEAD_SHA" <<<"$diff"); then
+              echo "Comment-only check: $verdict" >> "$GITHUB_STEP_SUMMARY"
+              if [ "$verdict" = comment-only ]; then
+                kind=code-single
+              fi
+            else
+              echo "::warning::Could not check for a comment-only diff; reviewing it as code."
             fi
           fi
 

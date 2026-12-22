@@ -33,10 +33,7 @@ already.
 reported on this pull request. Do not report any of them again, and do not
 contradict them. If the increment fixes one, say nothing about it.
 
-**Agent assumptions (applies to all agents and subagents):**
-- All tools are functional and will work without error. Do not test tools or make exploratory calls. Make sure this is clear to every subagent that is launched.
-- Only call a tool if it is required to complete the task. Every tool call should have a clear purpose.
-- Give every subagent the pull request title and description, the scope, and the paths of the increment diff and the previous-findings file.
+Give every subagent the pull request title and description, the scope, and the paths of the increment diff and the previous-findings file.
 
 **The subagents are required.** (The workflow routes a pull request whose
 every changed line is blank or a plain `//` or YAML `#` comment to
@@ -50,7 +47,7 @@ go on to step 4. A run in which the agents of step 1 were not launched is a
 failed run. Launch the agents of one step in a single message so that they run
 in parallel.
 
-To do this, follow these steps precisely:
+Follow these steps:
 
 1. Launch 3 sonnet agents in parallel, in a single message, to independently review the changes in scope. Each agent should return the list of issues, where each issue includes a description and the reason it was flagged (e.g. "CLAUDE.md adherence", "bug"). The agents should do the following:
 
@@ -74,8 +71,6 @@ To do this, follow these steps precisely:
    - Subjective suggestions or improvements
    - Anything listed in the previous-findings file
 
-   In addition to the above, each subagent should be told the pull request title and description. This will help provide context regarding the author's intent.
-
 2. Merge the issues that two agents reported for the same cause. Then, for each remaining issue, launch one sonnet subagent to validate it; launch all of them in a single message. These subagents should get the PR title and description along with a description of the issue. The agent's job is to follow the stated scenario through the code and decide whether it can really happen, and that the issue lies within the scope. Keep the issue when the scenario can occur and the code does not already handle it; reject it when the scenario is impossible, is handled elsewhere (cite where), or is outside the scope. Two reasons are not grounds to reject:
    - "It existed before." Keep the issue when the change makes the problem reachable, keeps it reachable on a path the change touches, or relies on it. Reject a pre-existing problem only when the change neither touches nor depends on the path where it occurs.
    - "The change narrowed the window." Keep a race or timing issue when the interleaving can still occur in production, however short the window. Reject it only when the scenario cannot occur. For example, if an issue such as "variable is not defined" was flagged, the subagent's job would be to validate that is actually true in the code. Another example would be CLAUDE.md issues. The agent should validate that the CLAUDE.md rule that was violated is scoped for this file and is actually violated.
@@ -86,21 +81,19 @@ To do this, follow these steps precisely:
    - If issues were found, list each issue with a brief description.
    - If no issues were found, state: "No issues found. Checked for bugs and CLAUDE.md compliance."
 
-   If no issues were found, do not post any comment: go to step 7. For an `increment` review, say in the summary which commits it covered (the range in the context file).
+   If no issues were found, do not post any comment: go to step 6. For an `increment` review, say in the summary which commits it covered (the range in the context file).
 
    If issues were found, continue to step 5.
 
-5. Create a list of all comments that you plan on leaving. This is only for you to make sure you are comfortable with the comments. Do not post this list anywhere.
-
-6. Post inline comments for each issue using `mcp__github_inline_comment__create_inline_comment` with `confirmed: true`. For each comment:
+5. Post inline comments for each issue using `mcp__github_inline_comment__create_inline_comment` with `confirmed: true`. For each comment:
    - Provide a brief description of the issue
    - For small, self-contained fixes, include a committable suggestion block
    - For larger fixes (6+ lines, structural changes, or changes spanning multiple locations), describe the issue and suggested fix without a suggestion block
-   - Never post a committable suggestion UNLESS committing the suggestion fixes the issue entirely. If follow up steps are required, do not leave a committable suggestion.
+   - Post a committable suggestion only when committing it fixes the issue entirely.
 
-   **IMPORTANT: Only post ONE comment per unique issue. Do not post duplicate comments.**
+   Post one comment per unique issue.
 
-7. End the run by returning the structured result: `review_agents_launched` is the number of review agents you launched in step 1 (not the validators of step 2), `inline_comments_posted` is the number of inline comments you posted in step 6 (0 when there were no issues), and `summary` is the summary of step 4. The workflow checks these numbers against the pull request and fails the review when they do not match, so report what you actually did.
+6. End the run by returning the structured result: `review_agents_launched` is the number of review agents you launched in step 1 (not the validators of step 2), `inline_comments_posted` is the number of inline comments you posted in step 5 (0 when there were no issues), and `summary` is the summary of step 4. The workflow checks these numbers against the pull request and fails the review when they do not match, so report what you actually did.
 
 Use this list when evaluating issues in Steps 1 and 2 (these are false positives, do NOT flag):
 
@@ -114,9 +107,8 @@ Use this list when evaluating issues in Steps 1 and 2 (these are false positives
 Notes:
 
 - Use gh CLI to interact with GitHub (e.g., fetch pull requests, create comments). Do not use web fetch.
-- Create a todo list before starting.
 - You must cite and link each issue in inline comments (e.g., if referring to a CLAUDE.md, include a link to it).
-- Never post a summary or conversation comment (`gh pr comment`), with or without issues: the findings are the inline comments, and the result goes to the workflow (step 7).
+- Never post a summary or conversation comment (`gh pr comment`), with or without issues: the findings are the inline comments, and the result goes to the workflow (step 6).
 - When linking to code in inline comments, follow the following format precisely, otherwise the Markdown preview won't render correctly: https://github.com/anthropics/claude-code/blob/c21d3c10bc8e898b7ac1a2d745bdc9bc4e423afe/package.json#L10-L15
   - Requires full git sha
   - You must provide the full sha. Commands like `https://github.com/owner/repo/blob/$(git rev-parse HEAD)/foo/bar` will not work, since your comment will be directly rendered in Markdown.

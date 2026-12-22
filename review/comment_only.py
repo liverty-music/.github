@@ -1,12 +1,13 @@
-"""Decide whether a pull request changes nothing but comments.
+"""Decide whether the diff in review scope changes nothing but comments.
 
-claude-review.yml gives such a pull request the single-session review
+The scope is the whole pull request, or the commits pushed since its last
+review. claude-review.yml gives such a diff the single-session review
 (code-single.md), because the review agents find nothing to launch on it and
 the gate that requires them then fails the check.
 
-Reads the pull request diff on stdin and prints one line: `comment-only`, or
+Reads the diff on stdin and prints one line: `comment-only`, or
 `code: <the first reason found>`. A non-zero exit means the question could not
-be answered, and the workflow reviews the pull request as code.
+be answered, and the workflow reviews the diff as code.
 
 A changed line passes when it is blank or a whole-line comment that no tool
 reads as an instruction:
@@ -143,7 +144,7 @@ def github_reader(repo, base, head):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="owner/name")
-    parser.add_argument("--base", required=True, help="base commit of the pull request")
+    parser.add_argument("--base", required=True, help="base commit of the diff in scope")
     parser.add_argument("--head", required=True, help="head commit of the pull request")
     args = parser.parse_args()
     diff = sys.stdin.buffer.read().decode("utf-8", errors="replace")

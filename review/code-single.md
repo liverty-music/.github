@@ -17,7 +17,7 @@ It gives the pull request URL, the scope of this review, and the paths of the
 files described below.
 
 **Scope.** When the scope is `full`, review every change in the pull request
-(`gh pr diff <PR>`). When it is `increment`, review only the changes in the
+(the pull request diff file). When it is `increment`, review only the changes in the
 increment diff file: the commits pushed since Claude last reviewed this pull
 request. Read the whole pull request diff for context, but flag only problems
 that the increment introduces or makes wrong. Earlier commits were reviewed

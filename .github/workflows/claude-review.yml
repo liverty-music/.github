@@ -85,11 +85,15 @@ jobs:
             echo "Not reviewed: a Renovate update that is not a major. CI gates it." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # The whole history, so that the plan step can diff the head against
+      # its merge base with the base branch. `gh pr diff` cannot be used for
+      # that: the API refuses a pull request of more than 300 files (HTTP 406,
+      # frontend#1365), and the review then had no diff at all.
       - name: Checkout repository
         if: steps.scope.outputs.review == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       # The review instructions live beside this workflow (review/*.md), so
       # one edit reaches every repository, as the workflow does.
@@ -146,8 +150,16 @@ jobs:
           run_dir=.review-kit/run
           mkdir -p "$run_dir"
 
+          # The pull request diff, as `gh pr diff` shows it (the head against
+          # its merge base), for any number of files. A failure here fails the
+          # review: without the diff there is nothing to review.
+          if ! git diff --no-color "$BASE_SHA...$HEAD_SHA" > "$run_dir/pr.diff"; then
+            echo "::error::Could not diff $HEAD_SHA against its merge base with $BASE_SHA."
+            exit 1
+          fi
+
           kind=code
-          if files=$(gh pr diff "$PR" --repo "$REPO" --name-only) && [ -n "$files" ] \
+          if files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA") && [ -n "$files" ] \
             && ! grep -qvE '\.md$|(^|/)\.openspec\.yaml$' <<<"$files"; then
             kind=docs
           fi
@@ -197,7 +209,7 @@ jobs:
               diff=$(cat "$run_dir/increment.diff")
             else
               scope_base=$BASE_SHA
-              diff=$(gh pr diff "$PR" --repo "$REPO") || diff=""
+              diff=$(cat "$run_dir/pr.diff")
             fi
             if [ -n "$diff" ] \
               && verdict=$(python3 -I .review-kit/kit/review/comment_only.py \
@@ -224,6 +236,7 @@ jobs:
             echo "- Pull request: $PR_URL"
             echo "- Head commit: $HEAD_SHA"
             echo "- Scope: $scope"
+            echo "- Pull request diff: $run_dir/pr.diff ($(git diff --name-only "$BASE_SHA...$HEAD_SHA" | wc -l) files)"
             if [ "$scope" = increment ]; then
               echo "- Commits in scope: $range"
               echo "- Increment diff: $run_dir/increment.diff"

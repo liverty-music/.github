@@ -5,7 +5,7 @@ to `.review-kit/run/context.md`: read it first. It gives the pull request URL,
 the scope of this review, and the paths of the files described below.
 
 **Scope.** When the scope is `full`, review every change in the pull request
-(`gh pr diff <PR>`). When it is `increment`, review only the changes in the
+(the pull request diff file). When it is `increment`, review only the changes in the
 increment diff file, reading the rest for context. Earlier commits were
 reviewed already.
 
@@ -21,7 +21,7 @@ wording preferences either. Report a finding only when a reader who acts on the
 document would build the wrong thing, or when the document breaks an explicit
 rule in a CLAUDE.md.
 
-Give every subagent the pull request title and description, the scope, and the paths of the increment diff and the previous-findings file.
+Give every subagent the pull request title and description, the scope, and the paths of the pull request diff, the increment diff and the previous-findings file.
 
 **The subagents are required.** Steps 1 and 2 launch subagents. Launch them, in the order given, even when the change looks small; do not review the documents yourself in place of the review agents. When step 1 returns candidate issues, do not end the run before the validation subagents of step 2 have reported; when it returns none, go on to step 4. A run in which the agents of step 1 were not launched is a failed run. Launch the agents of one step in a single message so that they run in parallel.
 

@@ -23,7 +23,7 @@ It gives the pull request URL, the scope of this review, and the paths of the
 files described below.
 
 **Scope.** When the scope is `full`, review every change in the pull request
-(`gh pr diff <PR>`). When it is `increment`, review only the changes in the
+(the pull request diff file). When it is `increment`, review only the changes in the
 increment diff file: the commits pushed since Claude last reviewed this pull
 request. Read the whole pull request diff for context, but flag only problems
 that the increment introduces or makes wrong. Earlier commits were reviewed
@@ -33,7 +33,7 @@ already.
 reported on this pull request. Do not report any of them again, and do not
 contradict them. If the increment fixes one, say nothing about it.
 
-Give every subagent the pull request title and description, the scope, and the paths of the increment diff and the previous-findings file.
+Give every subagent the pull request title and description, the scope, and the paths of the pull request diff, the increment diff and the previous-findings file.
 
 **The subagents are required.** (The workflow routes a diff in scope whose
 every changed line is blank or a plain `//` or YAML `#` comment to

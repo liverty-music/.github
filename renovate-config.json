@@ -26,7 +26,55 @@
   ],
   "packageRules": [
     {
-      "description": "Release-age delay, stated explicitly so it survives a schedule change. config:best-practices brings security:minimumReleaseAgeNpm, which covers npm only; these are the other datasources this org automerges, and each is equally reachable by a compromised maintainer account. NOTE: this delay is NOT bypassed for vulnerability fixes. Renovate's vulnerability path ignores schedule and the concurrency limits, but not minimumReleaseAge. That is deliberate and left as-is: a delay exists precisely because a release claiming to be a security fix can itself be the attack. A genuinely urgent fix is merged by hand — see the runbook.",
+      "description": "RELEASE DATES FROM GITHUB, for software that ghcr.io distributes. Renovate reads a Docker image's publish date from Docker Hub only (renovatebot/renovate#39064). Every other registry gives none, and a version without a date never passes the release-age delay below: Zitadel and Argo CD stayed on versions with critical advisories until 2026-12-27 while the dashboard showed their updates under `Pending Status Checks`. These projects publish a GitHub release with the same version, so this rule and the next three look the versions up there, which keeps the three-day delay. They come before every other rule because later rules then see the `github-releases` datasource and the repository name; a repository rule that targets one of these has to use `matchDepNames`, which an override does not change.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/zitadel/zitadel",
+        "ghcr.io/zitadel/zitadel-login"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "zitadel/zitadel"
+    },
+    {
+      "description": "Release dates from GitHub for the argo-cd chart: argo-helm tags each chart as `<chart>-<version>`.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/argoproj/argo-helm/argo-cd"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "argoproj/argo-helm",
+      "extractVersion": "^argo-cd-(?<version>.+)$"
+    },
+    {
+      "description": "Release dates from GitHub for the argocd-image-updater chart.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/argoproj/argo-helm/argocd-image-updater"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "argoproj/argo-helm",
+      "extractVersion": "^argocd-image-updater-(?<version>.+)$"
+    },
+    {
+      "description": "Release dates from GitHub for the atlas-operator chart: the chart carries the version of the operator release.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/ariga/charts/atlas-operator"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "ariga/atlas-operator",
+      "extractVersion": "^v(?<version>.+)$"
+    },
+    {
+      "description": "Release-age delay, stated explicitly so it survives a schedule change. config:best-practices brings security:minimumReleaseAgeNpm, which covers npm only; these are the other datasources this org automerges, and each is equally reachable by a compromised maintainer account. A security update does not wait: Renovate's `vulnerabilityAlerts` sets `minimumReleaseAge: null` by default, and this organization keeps that default, because such a pull request exists only after a published advisory names the fixed version (https://docs.renovatebot.com/key-concepts/minimum-release-age/). Advisories reach Renovate through Dependabot alerts, which cover npm, Go and Actions, but not container images or Helm charts.",
       "matchDatasources": [
         "go",
         "docker",
@@ -157,6 +205,25 @@
       "rebaseWhen": "behind-base-branch"
     },
     {
+      "description": "A version from any other registry than Docker Hub has no publish date (see the first rule), so the release-age delay would hold it forever and nobody would see a pull request. It is proposed at once instead, and a person merges it, because no delay protects it. When the project publishes GitHub releases with the same version, add an override like the first four rules rather than relying on this one. It comes after the automerge rules so that it wins over them.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "/^[^/]+\\.[^/]+\\//",
+        "!docker.io/**",
+        "!index.docker.io/**"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": false,
+      "rebaseWhen": "conflicted"
+    },
+    {
       "description": "Lock file maintenance automerges. It re-resolves every range within package.json, so it can move transitive packages and any direct dependency declared with a range; `CI Success` gates the merge exactly as it does for the per-package updates, and a lock that breaks a test does not merge (frontend#650 failed Storybook and stayed open). A repository whose ranged direct dependencies must not move unattended opts out in its own renovate.json — cloud-provisioning does, for the Pulumi providers.",
       "matchUpdateTypes": [
         "lockFileMaintenance"
@@ -171,6 +238,20 @@
       ],
       "automerge": false,
       "rebaseWhen": "conflicted"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "crane is installed by imjasonh/setup-crane, which takes the version as an input (`with: version:`). The github-actions manager updates the action but does not know this input, so this regex is how the pin gets update proposals. It lives here because backend, frontend and cloud-provisioning all pin it. A person merges it: crane runs with write access to the production registry, and the steps that use it run on a push or a release, never on the pull request.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "uses: imjasonh/setup-crane@[^\\n]*\\n(?:\\s*#[^\\n]*\\n)*\\s*with:\\n(?:\\s*#[^\\n]*\\n)*\\s*version: (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "google/go-containerregistry",
+      "datasourceTemplate": "github-releases"
     }
   ]
 }

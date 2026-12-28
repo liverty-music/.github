@@ -73,8 +73,15 @@ const npm = { datasource: 'npm', manager: 'npm' }
 const bun = { datasource: 'npm', manager: 'bun' }
 const gomod = { datasource: 'go', manager: 'gomod', depType: 'require' }
 
-// `expect` is what the dependency is allowed to do, and each entry names the
-// decision it encodes. 'disabled' means Renovate must not propose it at all.
+// How the release-age delay sees a container image or chart. A registry other
+// than Docker Hub gives no release date: either a rule reads the date from the
+// project's GitHub releases, or the update is proposed without a date.
+const releasesOf = (packageName) => ({ datasource: 'github-releases', packageName, minimumReleaseAge: '3 days' })
+const UNDATED = { datasource: 'docker', minimumReleaseAgeBehaviour: 'timestamp-optional' }
+
+// The second value is what the dependency is allowed to do, and each entry names
+// the decision it encodes. 'disabled' means Renovate must not propose it at all.
+// The optional fourth value lists other options the rules have to resolve to.
 const CASES = [
   [dep('frontend', 'vite-plugin-pwa', { ...bun, depType: 'devDependencies', updateType: 'minor' }),
     'automerge', 'install prompt and caching are covered in CI; the hold was lifted in frontend#817'],
@@ -91,8 +98,12 @@ const CASES = [
     'automerge', 'the pwa Playwright project covers what a workbox upgrade breaks'],
   [dep('frontend', 'workbox-background-sync', { ...bun, depType: 'dependencies', updateType: 'minor' }),
     'automerge', 'same family as workbox-precaching, different depType — both must agree'],
-  [dep('frontend', 'aurelia', { ...bun, depType: 'dependencies', updateType: 'minor' }),
+  [dep('frontend', 'aurelia', { ...bun, depType: 'dependencies', currentValue: '2.0.0', updateType: 'minor' }),
     'automerge', 'app-shell tests repaired in task 2.8 (design D17)'],
+  [dep('frontend', 'aurelia', { ...bun, depType: 'dependencies', currentValue: '2.0.0-rc.2', updateType: 'patch' }),
+    'human', 'rc to final counts as a patch, but the router changes in between'],
+  [dep('frontend', '@aurelia/router', { ...bun, depType: 'dependencies', currentValue: '2.0.0-rc.2', updateType: 'patch' }),
+    'human', 'the scoped packages move with aurelia'],
   [dep('frontend', '@fontsource/anton', { ...bun, depType: 'dependencies', updateType: 'patch' }),
     'automerge', 'a runtime patch merges itself whichever tool installs it (frontend#1275 waited for a person)'],
   [dep('cloud-provisioning', '@google-cloud/pubsub', { ...npm, depType: 'dependencies', updateType: 'minor' }),
@@ -108,8 +119,28 @@ const CASES = [
     'automerge', 'an Atlas scratch database image moves with the CI and compose digest in one pull request'],
   [dep('cloud-provisioning', 'external-secrets', { datasource: 'helm', manager: 'kustomize', depType: 'HelmChart', updateType: 'minor' }),
     'automerge', 'stage 3: a chart minor deploys through ArgoCD, accepted while there are no users'],
-  [dep('cloud-provisioning', 'argo-cd', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', updateType: 'patch' }),
-    'automerge', 'an OCI chart resolves through the docker datasource and must match the same rule'],
+  [dep('cloud-provisioning', 'argo-cd', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', packageName: 'ghcr.io/argoproj/argo-helm/argo-cd', updateType: 'patch' }),
+    'automerge', 'the release date comes from GitHub, so the delay protects this OCI chart like an https one', releasesOf('argoproj/argo-helm')],
+  [dep('cloud-provisioning', 'argocd-image-updater', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', packageName: 'ghcr.io/argoproj/argo-helm/argocd-image-updater', updateType: 'minor' }),
+    'automerge', 'same as argo-cd', releasesOf('argoproj/argo-helm')],
+  [dep('cloud-provisioning', 'atlas-operator', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', packageName: 'ghcr.io/ariga/charts/atlas-operator', updateType: 'minor' }),
+    'automerge', 'same as argo-cd', releasesOf('ariga/atlas-operator')],
+  [dep('cloud-provisioning', 'some-chart', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', packageName: 'ghcr.io/example/some-chart', updateType: 'patch' }),
+    'human', 'no release date and no override: nothing delays it, so it must not deploy itself', UNDATED],
+  [dep('cloud-provisioning', 'ghcr.io/zitadel/zitadel', { datasource: 'docker', manager: 'helm-values', updateType: 'minor' }),
+    'human', 'an upgrade migrates the database and follows a backup', { ...releasesOf('zitadel/zitadel'), groupName: 'zitadel server' }],
+  [dep('cloud-provisioning', 'ghcr.io/zitadel/zitadel-login', { datasource: 'docker', manager: 'helm-values', updateType: 'minor' }),
+    'human', 'moves with the Zitadel API image', { ...releasesOf('zitadel/zitadel'), groupName: 'zitadel server' }],
+  [dep('cloud-provisioning', 'registry.k8s.io/kube-state-metrics/kube-state-metrics', { datasource: 'docker', manager: 'kubernetes', currentValue: 'v2.21.0', updateType: 'minor' }),
+    'human', 'an undated image is proposed, not held forever', UNDATED],
+  [dep('cloud-provisioning', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18.0', updateType: 'patch' }),
+    'human', 'Docker Hub dates its tags, so the delay stays in force', { minimumReleaseAgeBehaviour: undefined }],
+  [dep('backend', 'google/go-containerregistry', { datasource: 'github-releases', manager: 'custom.regex', updateType: 'patch' }),
+    'human', 'crane writes to the production registry and no pull request check runs it'],
+  [dep('cloud-provisioning', 'PostHog/posthog', { datasource: 'github-releases', manager: 'custom.regex', packageName: 'PostHog/terraform-provider-posthog', packageFile: 'Pulumi.yaml', updateType: 'patch' }),
+    'human', 'the SDK has to be regenerated on the branch', { groupName: 'terraform-provider sdks' }],
+  [dep('cloud-provisioning', 'datreeio/CRDs-catalog', { datasource: 'git-refs', manager: 'custom.regex', packageName: 'https://github.com/datreeio/CRDs-catalog', updateType: 'digest' }),
+    'automerge', 'only validates manifests, and CI runs that validation'],
   [dep('cloud-provisioning', 'reloader', { datasource: 'helm', manager: 'kustomize', depType: 'HelmChart', updateType: 'major' }),
     'human', 'no major update automerges'],
   [{ repo: 'frontend', manager: 'bun', updateType: 'lockFileMaintenance' },
@@ -154,16 +185,24 @@ const verdict = async (c, withKillSwitch) => {
   return {
     kind: resolved.automerge === true ? 'automerge' : 'human',
     rebaseWhen: resolved.rebaseWhen,
+    resolved,
   }
 }
 
 const failures = []
-for (const [c, expected, why] of CASES) {
-  const { kind: got, rebaseWhen } = await verdict(c, false)
+for (const [c, expected, why, options] of CASES) {
+  const { kind: got, rebaseWhen, resolved } = await verdict(c, false)
   const line = `${c.repo.padEnd(19)} ${String(c.depName ?? '(lock file)').slice(0, 55).padEnd(56)} ${String(c.updateType).padEnd(6)}`
   if (got !== expected) {
     console.log(`  FAIL ${line} expected ${expected}, got ${got}`)
     failures.push(`${c.repo}/${c.depName} (${c.updateType}): expected ${expected}, got ${got} — ${why}`)
+    continue
+  }
+  const wrong = Object.entries(options ?? {}).filter(([key, value]) => resolved[key] !== value)
+  if (wrong.length > 0) {
+    const detail = wrong.map(([key, value]) => `${key} ${resolved[key]} instead of ${value}`).join(', ')
+    console.log(`  FAIL ${line} ${got}, ${detail}`)
+    failures.push(`${c.repo}/${c.depName} (${c.updateType}): ${detail} — ${why}`)
     continue
   }
   // Only a pull request that is proposed has a branch to rebase.

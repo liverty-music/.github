@@ -121,22 +121,56 @@ comment in `cloud-provisioning/src/pulumi-cloud/deployment-settings.ts`.
 
 ---
 
-## An urgent fix is being held by the release-age delay
+## An update is being held by the release-age delay
 
-**Why:** nothing is proposed until it has been published for 3 days. This is
-deliberate and it applies to vulnerability fixes too — Renovate skips
-`schedule` and the concurrency limits for those, but **not** `minimumReleaseAge`.
+**Why:** an ordinary update is proposed only after it has been published for 3
+days, which gives registries and scanners time to pull a compromised release.
+The dashboard lists it under "Pending Status Checks".
 
-That is the intended behaviour, not an oversight. A release claiming to be a
-security fix is exactly what a compromised maintainer account publishes, and
-the delay is what gives registries and scanners time to pull it.
+**A security update does not wait.** When Dependabot alerts report a vulnerable
+npm package, Go module or Action, Renovate opens the pull request at once: it
+skips the schedule, the concurrency limits and the delay. Dependabot alerts do
+**not** cover container images and Helm charts, so a security fix of Zitadel or
+Argo CD arrives as an ordinary update, three days after its release at the
+earliest.
 
-**What to do** when something genuinely cannot wait: apply it by hand, in a
-normal reviewed pull request, the way you would have before any of this existed.
+**What to do** when a fix under "Pending Status Checks" cannot wait: tick its
+checkbox on the dependency dashboard, which creates the pull request now, or
+apply the fix by hand in a normal reviewed pull request.
 
 **Do not** lower `minimumReleaseAge` or add an exemption to get one update
 through. An exemption is a standing change to the policy made under time
 pressure, and it will outlive the incident.
+
+**When an update stays there for more than 3 days,** its registry gives no
+publish date, so its age never counts. Docker Hub is the only container registry
+that gives one. For a project that publishes GitHub releases with the same
+version, add a rule with `overrideDatasource: github-releases` next to the first
+four in [`renovate-config.json`](renovate-config.json). Without such a rule, an
+image from another registry is proposed at once and a person merges it.
+
+---
+
+## A Terraform provider SDK in `Pulumi.yaml` needs updating
+
+**Why:** `cloud-provisioning/sdks/posthog` and `sdks/stripe` are generated from
+Terraform providers. Renovate raises the versions in `Pulumi.yaml` (group
+`terraform-provider sdks`) but cannot run the generator, and CI does not notice
+that the SDK is still the old one.
+
+**What to do** on the Renovate branch, for each provider the pull request
+changes (`<bridge>` is the `version:` of its entry in `Pulumi.yaml`):
+
+```bash
+cd cloud-provisioning
+pulumi package add terraform-provider@<bridge> PostHog/posthog <version>
+pulumi package add terraform-provider@<bridge> stripe/stripe <version>
+pulumi preview -s prod --diff
+```
+
+Commit the regenerated `sdks/` with the pull request, and read the preview as
+described in "A Pulumi preview reports resource changes" above. Pulumi Cloud
+does not preview these pull requests, for the reason given there.
 
 ---
 

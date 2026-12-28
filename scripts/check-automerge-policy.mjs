@@ -28,7 +28,10 @@
 //
 // It also checks the kill switch documented in renovate-runbook.md still
 // zeroes every automerge, which is the property that makes the rollback in
-// that runbook a rollback rather than a no-op.
+// that runbook a rollback rather than a no-op. The switch is appended to the
+// preset, and a repository's own rules are applied after the preset's, so a
+// repository rule that turns `automerge` on would survive it. No repository may
+// therefore hold such a rule, and this check fails when one does.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -114,9 +117,21 @@ const CASES = [
     { datasource: 'docker', manager: 'kustomize', updateType: 'minor' }),
     'disabled', 'changing a newTag is a deployment; bump-prod-pin.yml owns these (design D7)'],
   [dep('cloud-provisioning', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18.0', updateType: 'minor' }),
-    'human', 'no rule automerges a Docker image in a manifest; it waits for a person'],
+    'human', 'an image in a manifest waits for a person unless a rule names it'],
   [dep('backend', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18', updateType: 'digest' }),
     'automerge', 'an Atlas scratch database image moves with the CI and compose digest in one pull request'],
+  [dep('cloud-provisioning', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18-alpine', updateType: 'digest' }),
+    'automerge', 'only the Job that grants the Zitadel database role runs it'],
+  [dep('cloud-provisioning', 'gcr.io/cloud-sql-connectors/cloud-sql-proxy', { datasource: 'docker', manager: 'helm-values', currentValue: '2', updateType: 'digest' }),
+    'automerge', 'deploys to Zitadel unchecked by CI, accepted while there are no users', { minimumReleaseAge: null }],
+  [dep('cloud-provisioning', 'gcr.io/cloud-sql-connectors/cloud-sql-proxy', { datasource: 'docker', manager: 'kubernetes', currentValue: '2', updateType: 'major' }),
+    'human', 'no major update automerges'],
+  [dep('cloud-provisioning', 'otel/opentelemetry-collector-contrib', { datasource: 'docker', manager: 'kubernetes', currentValue: '0.167.0', updateType: 'minor' }),
+    'automerge', 'CI validates the production configuration with the proposed image', { minimumReleaseAge: '3 days', minimumReleaseAgeBehaviour: undefined }],
+  [dep('cloud-provisioning', 'curlimages/curl', { datasource: 'docker', manager: 'kubernetes', currentValue: '8.24.0', updateType: 'minor' }),
+    'automerge', 'only a Pod that a person starts to watch a release runs it'],
+  [dep('cloud-provisioning', 'bitnamilegacy/kubectl', { datasource: 'docker', manager: 'kubernetes', currentValue: '1.33', updateType: 'minor' }),
+    'automerge', 'only the dev cluster runs it, and that is stopped'],
   [dep('cloud-provisioning', 'external-secrets', { datasource: 'helm', manager: 'kustomize', depType: 'HelmChart', updateType: 'minor' }),
     'automerge', 'stage 3: a chart minor deploys through ArgoCD, accepted while there are no users'],
   [dep('cloud-provisioning', 'argo-cd', { datasource: 'docker', manager: 'kustomize', depType: 'HelmChart', packageName: 'ghcr.io/argoproj/argo-helm/argo-cd', updateType: 'patch' }),
@@ -132,11 +147,25 @@ const CASES = [
   [dep('cloud-provisioning', 'ghcr.io/zitadel/zitadel-login', { datasource: 'docker', manager: 'helm-values', updateType: 'minor' }),
     'human', 'moves with the Zitadel API image', { ...releasesOf('zitadel/zitadel'), groupName: 'zitadel server' }],
   [dep('cloud-provisioning', 'registry.k8s.io/kube-state-metrics/kube-state-metrics', { datasource: 'docker', manager: 'kubernetes', currentValue: 'v2.21.0', updateType: 'minor' }),
+    'automerge', 'feeds monitoring only; undated, so it is proposed at once', UNDATED],
+  [dep('cloud-provisioning', 'registry.k8s.io/some/image', { datasource: 'docker', manager: 'kubernetes', currentValue: 'v1.0.0', updateType: 'minor' }),
     'human', 'an undated image is proposed, not held forever', UNDATED],
   [dep('cloud-provisioning', 'postgres', { datasource: 'docker', manager: 'kubernetes', currentValue: '18.0', updateType: 'patch' }),
     'human', 'Docker Hub dates its tags, so the delay stays in force', { minimumReleaseAgeBehaviour: undefined }],
   [dep('backend', 'google/go-containerregistry', { datasource: 'github-releases', manager: 'custom.regex', updateType: 'patch' }),
     'human', 'crane writes to the production registry and no pull request check runs it'],
+  [dep('backend', 'golangci/golangci-lint', { datasource: 'github-releases', manager: 'custom.regex', updateType: 'minor' }),
+    'automerge', 'the Lint job of the pull request runs the proposed version'],
+  [dep('backend', 'golangci/golangci-lint', { datasource: 'github-releases', manager: 'custom.regex', updateType: 'major' }),
+    'human', 'no major update automerges'],
+  [dep('backend', 'golang.org/x/vuln', { datasource: 'go', manager: 'custom.regex', updateType: 'minor' }),
+    'automerge', 'the Vulnerability Check job of the pull request runs the proposed version'],
+  [dep('frontend', 'bun', { datasource: 'github-releases', packageName: 'oven-sh/bun', manager: 'asdf', updateType: 'patch' }),
+    'automerge', 'all of CI runs on the proposed version', { groupName: 'bun' }],
+  [dep('frontend', 'oven/bun', { datasource: 'docker', manager: 'dockerfile', currentValue: '1.5.0', updateType: 'patch' }),
+    'automerge', 'one group with .tool-versions: both must agree or neither merges itself', { groupName: 'bun' }],
+  [dep('frontend', 'bun', { datasource: 'github-releases', packageName: 'oven-sh/bun', manager: 'asdf', updateType: 'major' }),
+    'human', 'no major update automerges'],
   [dep('cloud-provisioning', 'PostHog/posthog', { datasource: 'github-releases', manager: 'custom.regex', packageName: 'PostHog/terraform-provider-posthog', packageFile: 'Pulumi.yaml', updateType: 'patch' }),
     'human', 'the SDK has to be regenerated on the branch', { groupName: 'terraform-provider sdks' }],
   [dep('cloud-provisioning', 'datreeio/CRDs-catalog', { datasource: 'git-refs', manager: 'custom.regex', packageName: 'https://github.com/datreeio/CRDs-catalog', updateType: 'digest' }),
@@ -160,26 +189,34 @@ const CASES = [
   [dep('specification', 'actions/checkout', { datasource: 'github-tags', manager: 'github-actions', updateType: 'patch' }),
     'automerge', 'stage 1 (task 10.3)'],
   [dep('.github', 'actions/checkout', { datasource: 'github-tags', manager: 'github-actions', updateType: 'patch' }),
-    'human', 'this repository has no CI and no branch protection (design D11)'],
+    'automerge', 'the CI of .github runs this action, and its branch protection requires CI Success'],
+  [dep('.github', 're-actors/alls-green', { datasource: 'git-refs', manager: 'github-actions', currentValue: 'release/v1', updateType: 'digest' }),
+    'automerge', 'same as actions/checkout'],
+  [dep('.github', 'anthropics/claude-code-action', { datasource: 'github-tags', manager: 'github-actions', updateType: 'patch' }),
+    'human', 'every repository runs the review workflow from main, and no CI runs it before the merge'],
 ]
 
-const rulesFor = (repo) => [
+const repoRules = (repo) => read(path.join(root, repo, 'renovate.json')).packageRules ?? []
+
+// The kill switch goes where the runbook puts it: at the end of the preset, so
+// before the repository's own rules.
+const rulesFor = (repo, withKillSwitch) => [
   // mergeChildConfig concatenates mergeable arrays parent-then-child, and
   // applyPackageRules applies each match over the last — so a repository's own
   // rules are evaluated after the preset's and win. Several exclusions above
   // depend on that and would be silently lost if it stopped being true.
   ...(preset.packageRules ?? []),
-  ...(read(path.join(root, repo, 'renovate.json')).packageRules ?? []),
+  ...(withKillSwitch ? KILL_SWITCH : []),
+  ...repoRules(repo),
 ]
 
 const verdict = async (c, withKillSwitch) => {
-  const rules = rulesFor(c.repo)
   const resolved = await applyPackageRules({
     ...c,
     repository: `liverty-music/${c.repo}`,
     automerge: false,
     rebaseWhen: preset.rebaseWhen,
-    packageRules: withKillSwitch ? [...rules, ...KILL_SWITCH] : rules,
+    packageRules: rulesFor(c.repo, withKillSwitch),
   })
   if (resolved.enabled === false) return { kind: 'disabled' }
   return {
@@ -222,6 +259,13 @@ for (const [c, expected] of CASES) {
   const { kind: got } = await verdict(c, true)
   if (got !== 'human') {
     failures.push(`kill switch did not stop ${c.repo}/${c.depName} (${c.updateType}): got ${got}`)
+  }
+}
+
+for (const repo of ['.github', 'backend', 'cloud-provisioning', 'frontend', 'specification']) {
+  for (const rule of repoRules(repo)) {
+    if (rule.automerge !== true) continue
+    failures.push(`${repo}/renovate.json turns automerge on, where the kill switch cannot reach it; move the rule to renovate-config.json: ${rule.description}`)
   }
 }
 

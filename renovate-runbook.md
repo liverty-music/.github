@@ -315,9 +315,12 @@ for a human. Remove the rules to restore.
 
 *It must go at the end.* Renovate applies `packageRules` in array order and each
 match overwrites the last, so a rule only overrides what precedes it. Appended,
-it follows every automerge-enabling rule in the preset — and every repository's
-own rules too, since a preset's rules are merged before the config that extends
-it.
+it follows every rule in the preset that turns `automerge` on. It does not follow
+a repository's own rules, which Renovate applies after the preset's. That is why
+a repository's `renovate.json` may only turn `automerge` off: a rule there that
+turned it on would keep merging with the switch in place. Put such a rule in the
+preset, with `matchRepositories` when it is for one repository. The check below
+fails when a repository holds one.
 
 *Editing the top-level `"automerge": false` does nothing.* That key is already
 `false`; automerge is granted by `packageRules` that override it per group, and

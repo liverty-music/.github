@@ -9,9 +9,10 @@ name: Reusable Report Main CI
 #
 # frontend and backend call it from a job that needs `ci-success`, with
 # `if: always() && github.event_name == 'schedule'`, and pass
-# `needs.ci-success.result`.
+# `needs.ci-success.result`. cloud-provisioning calls it for the nightly load
+# test of production, with its own `issue-title`, so the routine does not run.
 #
-# Both callers are public, so anyone can open an Issue with this title or
+# The callers are public, so anyone can open an Issue with this title or
 # comment on the real one. Only what this workflow's own identity wrote is
 # trusted: the open Issue is one with the title, the label `ci` and the author
 # `github-actions[bot]`, and failed commits are read only from its body and
@@ -28,7 +29,8 @@ on:
       result:
         type: string
         required: true
-      # Only a test caller sets this, so its Issues cannot touch the real one.
+      # A caller that reports something other than CI sets this, and so does a
+      # test caller, so that its Issues cannot touch the CI one.
       issue-title:
         type: string
         default: CI failing on main
@@ -68,7 +70,7 @@ jobs:
               '[.[] | select(.title == $t and .author.login == "app/github-actions")][0].number // empty')
 
           if [ "$RESULT" = failure ]; then
-            report="The nightly CI run on \`main\` failed.
+            report="The nightly run on \`main\` failed.
 
           run: $RUN_URL
           sha: $GITHUB_SHA"
@@ -105,4 +107,4 @@ jobs:
           fi
           # No `sha:` line here: only failed commits are recorded that way.
           gh issue close "$issue" --repo "$repo" \
-            --comment "The nightly CI run passed on \`${GITHUB_SHA}\`: $RUN_URL"
+            --comment "The nightly run passed on \`${GITHUB_SHA}\`: $RUN_URL"

@@ -65,24 +65,62 @@ jobs:
       # pull requests in the organization up to 2026-11-08: all 43 majors match
       # and nothing else does. A label would be sturdier, but Renovate adds it
       # after opening the pull request, so the `opened` event carries none.
+      #
+      # A pull request that only archives an OpenSpec change is not reviewed
+      # either: `openspec archive` writes it from a change whose plan and code
+      # were reviewed in their own pull requests. Of 94 such pull requests in
+      # December 2026, 28 got findings (47), all about the living specs and none
+      # about the product; the close-out checks those points before the archive
+      # (specification README, "Lifecycle of a change", step 5). "Only archives"
+      # means: files leave openspec/changes/<change>/ and files of the same change
+      # arrive in openspec/changes/archive/, and everything else is a living spec.
+      # Any other file, an edit of an earlier archive or a file of another change
+      # included, brings the review back, and so does a failed lookup.
       - name: Decide whether to review
         id: scope
         env:
           AUTHOR: ${{ github.event.pull_request.user.login }}
           TITLE: ${{ github.event.pull_request.title }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           review=true
+          reason=""
           if [ "$AUTHOR" = "renovate[bot]" ]; then
             review=false
             if [[ "$TITLE" =~ (\ to\ v[0-9]+|\ \(major\))(\ -\ autoclosed)?$ ]] \
               || [[ "$BRANCH" == renovate/major-* ]]; then
               review=true
             fi
+            reason="a Renovate update that is not a major. CI gates it."
+          elif files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+              --jq '.[] | [.status, .filename, (.previous_filename // .filename)] | @tsv') \
+            && awk -F'\t' '
+              function change(path, part) {
+                split(path, part, "/")
+                if (part[3] != "archive") return part[3]
+                sub(/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-/, "", part[4])
+                return part[4]
+              }
+              $2 ~ /^openspec\/specs\// && $3 ~ /^openspec\/specs\// { next }
+              $2 !~ /^openspec\/changes\// || $3 !~ /^openspec\/changes\// { other = 1; next }
+              $1 == "removed" && $2 !~ /^openspec\/changes\/archive\// { left[change($2)]; next }
+              $1 == "added" && $2 ~ /^openspec\/changes\/archive\// { archived[change($2)]; next }
+              $1 == "renamed" && $2 ~ /^openspec\/changes\/archive\// && $3 !~ /^openspec\/changes\/archive\// { archived[change($2)]; left[change($3)]; next }
+              { other = 1 }
+              END {
+                for (c in archived) { n++; if (!(c in left)) other = 1 }
+                for (c in left) if (!(c in archived)) other = 1
+                exit !(n && !other)
+              }' <<<"$files"; then
+            review=false
+            reason="it only archives an OpenSpec change, whose plan and code were reviewed."
           fi
           echo "review=$review" >> "$GITHUB_OUTPUT"
           if [ "$review" = false ]; then
-            echo "Not reviewed: a Renovate update that is not a major. CI gates it." >> "$GITHUB_STEP_SUMMARY"
+            echo "Not reviewed: $reason" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # The whole history, so that the plan step can diff the head against
@@ -173,8 +211,17 @@ jobs:
             # The caller's workflow file: owner/repo/.github/workflows/<file>@ref.
             workflow=${WORKFLOW_REF%@*}
             workflow=${workflow##*/}
-            last=$(gh api "repos/$REPO/actions/workflows/$workflow/runs?branch=$BRANCH&event=pull_request&status=success&per_page=30" \
-              --jq "[.workflow_runs[] | select(.head_sha != \"$HEAD_SHA\")][0].head_sha // empty" 2>/dev/null || true)
+            # A run that decided not to review (the first step) succeeds too, so
+            # only a run whose review step ran counts.
+            last=""
+            while read -r run sha; do
+              if [ "$(gh api "repos/$REPO/actions/runs/$run/jobs" \
+                  --jq '[.jobs[].steps[] | select(.name == "Run Claude review" and .conclusion == "success")] | length' 2>/dev/null)" = 1 ]; then
+                last=$sha
+                break
+              fi
+            done < <(gh api "repos/$REPO/actions/workflows/$workflow/runs?branch=$BRANCH&event=pull_request&status=success&per_page=30" \
+              --jq ".workflow_runs[] | select(.head_sha != \"$HEAD_SHA\") | \"\(.id) \(.head_sha)\"" 2>/dev/null || true)
             if [ -n "$last" ]; then
               status=$(gh api "repos/$REPO/compare/$last...$HEAD_SHA" --jq .status 2>/dev/null || true)
               case "$status" in

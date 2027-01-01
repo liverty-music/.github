@@ -191,21 +191,6 @@
       "rebaseWhen": "conflicted"
     },
     {
-      "description": "STAGE 3 — Helm charts rendered by kustomize (`helmCharts:` in k8s/namespaces/**/kustomization.yaml), minor and patch. This REVERSES an earlier decision recorded in scripts/check-automerge-policy.mjs (\"ArgoCD syncs the cluster from these; never enabled for automerge\"): merging one of these is a deployment, because ArgoCD syncs the cluster from main. It was reversed deliberately while the product has no users and verifying in production is acceptable. Majors still wait for a person. `depType: HelmChart` matches both https and OCI chart repositories (the latter resolve through the docker datasource) and nothing else the kustomize manager detects — our own image tags stay disabled in cloud-provisioning/renovate.json. Revisit when the product has users.",
-      "matchManagers": [
-        "kustomize"
-      ],
-      "matchDepTypes": [
-        "HelmChart"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "automerge": true,
-      "rebaseWhen": "behind-base-branch"
-    },
-    {
       "description": "A version from any other registry than Docker Hub has no publish date (see the first rule), so the release-age delay would hold it forever and nobody would see a pull request. It is proposed at once instead, and a person merges it, because no delay protects it. When the project publishes GitHub releases with the same version, add an override like the first four rules rather than relying on this one. It comes after the automerge rules so that it wins over them.",
       "matchDatasources": [
         "docker"
@@ -252,7 +237,7 @@
       "rebaseWhen": "behind-base-branch"
     },
     {
-      "description": "Images written directly in a Kubernetes manifest, minor and patch. Merging one deploys it, because ArgoCD syncs the cluster from main; accepted on the same ground as the Helm charts above, that the product has no users yet. What checks each one: CI starts the proposed OpenTelemetry Collector image to validate the production configuration; `curlimages/curl` runs only in a Pod a person starts to watch a release; `bitnamilegacy/kubectl` runs only in the dev cluster, which is stopped; nothing checks kube-state-metrics before the merge, and it feeds monitoring only. kube-state-metrics also has no release-age delay (registry.k8s.io gives no dates). Its release dates cannot be read from GitHub as for Zitadel: its manifest pins a digest, and Renovate would look the digest up on GitHub too. This comes after the rule on undated images so that it wins over it. Revisit together with the Helm charts when the product has users.",
+      "description": "Images written directly in a Kubernetes manifest, minor and patch. Merging one deploys it, because ArgoCD syncs the cluster from main; so an image is listed here only when CI starts it, or when no fan depends on it. Helm charts are not listed, because CI only renders them: a person merges those and watches the rollout. What checks each one: CI starts the proposed OpenTelemetry Collector image to validate the production configuration; `curlimages/curl` runs only in a Pod a person starts to watch a release; `bitnamilegacy/kubectl` runs only in the dev cluster, which is stopped; nothing checks kube-state-metrics before the merge, and it feeds monitoring only. kube-state-metrics also has no release-age delay (registry.k8s.io gives no dates). Its release dates cannot be read from GitHub as for Zitadel: its manifest pins a digest, and Renovate would look the digest up on GitHub too. This comes after the rule on undated images so that it wins over it.",
       "matchPackageNames": [
         "otel/opentelemetry-collector-contrib",
         "curlimages/curl",
@@ -267,13 +252,12 @@
       "rebaseWhen": "behind-base-branch"
     },
     {
-      "description": "Images whose tag is rebuilt in place (`postgres:18`, `cloud-sql-proxy:2`), digest only, wherever the digest is written: CI, compose or a manifest. The postgres images in manifests run Atlas's scratch databases and the Job that grants Zitadel's database role, never a production database. cloud-sql-proxy is Zitadel's connection to its database, so a digest update restarts Zitadel in production and CI cannot test it; a proxy that does not start leaves the old Pod serving. Accepted while the product has no users; revisit together with the rule above.",
+      "description": "Images whose tag is rebuilt in place (`postgres:18`), digest only, wherever the digest is written: CI, compose or a manifest. The postgres images in manifests run Atlas's scratch databases and the Job that grants Zitadel's database role, never a production database. `cloud-sql-proxy:2` is rebuilt in place too but is left out: it is Zitadel's connection to its database, so an update restarts sign-in in production, and CI cannot test it.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
-        "postgres",
-        "gcr.io/cloud-sql-connectors/cloud-sql-proxy"
+        "postgres"
       ],
       "matchUpdateTypes": [
         "digest"

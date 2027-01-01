@@ -45,10 +45,28 @@ jobs:
         with:
           path: repos/.github
 
+      # cloud-provisioning is private, and the job's own token reads only this
+      # repository. The `liverty-music-ci-reader` App can only read the contents
+      # of these three: cloud-provisioning docs/runbooks/ci-reader-app.md.
+      - name: Mint a read-only token for the other repositories
+        id: reader-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          app-id: ${{ secrets.CI_READER_APP_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: |
+            backend
+            frontend
+            cloud-provisioning
+          permission-contents: read
+
       - name: Checkout backend renovate.json
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: liverty-music/backend
+          token: ${{ steps.reader-token.outputs.token }}
+          persist-credentials: false
           path: repos/backend
           sparse-checkout: renovate.json
           sparse-checkout-cone-mode: false
@@ -57,6 +75,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: liverty-music/frontend
+          token: ${{ steps.reader-token.outputs.token }}
+          persist-credentials: false
           path: repos/frontend
           sparse-checkout: renovate.json
           sparse-checkout-cone-mode: false
@@ -65,6 +85,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: liverty-music/cloud-provisioning
+          token: ${{ steps.reader-token.outputs.token }}
+          persist-credentials: false
           path: repos/cloud-provisioning
           sparse-checkout: renovate.json
           sparse-checkout-cone-mode: false

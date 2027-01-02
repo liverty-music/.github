@@ -140,10 +140,10 @@ jobs:
       - name: Checkout .github
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Test the comment-only classification
+      - name: Test the no-code classification
         # `-I` as claude-review.yml runs the classifier, so this also proves
         # the runner's PyYAML is importable that way.
-        run: python3 -I scripts/test_comment_only.py -v
+        run: python3 -I scripts/test_no_code.py -v
 
   ci-success:
     name: CI Success

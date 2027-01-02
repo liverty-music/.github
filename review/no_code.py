@@ -1,11 +1,11 @@
-"""Decide whether the diff in review scope changes nothing but comments.
+"""Decide whether the diff in review scope changes only comments and images.
 
 The scope is the whole pull request, or the commits pushed since its last
 review. claude-review.yml gives such a diff the single-session review
 (code-single.md), because the review agents find nothing to launch on it and
 the gate that requires them then fails the check.
 
-Reads the diff on stdin and prints one line: `comment-only`, or
+Reads the diff on stdin and prints one line: `no-code`, or
 `code: <the first reason found>`. A non-zero exit means the question could not
 be answered, and the workflow reviews the diff as code.
 
@@ -19,6 +19,11 @@ reads as an instruction:
   scalar such as a `run: |` script, where it is part of a value, so each changed
   YAML file is also read before and after: both must produce the same YAML
   tokens, which carry every key and value and no comment.
+
+An image file (a screenshot baseline, for example) passes when it is added,
+changed or deleted: its diff says only `Binary files ... differ`. SVG is text
+that can hold a script, so it counts as code. A rename or a mode change of an
+image counts as code, like that of any other file.
 """
 
 import argparse
@@ -31,6 +36,7 @@ import yaml
 
 SLASH_FILE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|go|proto)$")
 YAML_FILE = re.compile(r"\.(yml|yaml)$")
+IMAGE_FILE = re.compile(r"\.(png|jpe?g|gif|webp|avif|ico)$")
 BLANK = re.compile(r"^[ \t]*$")
 
 # `//` followed by a space or the end of the line, so `///` (triple-slash
@@ -60,6 +66,8 @@ HASH_DIRECTIVES = (
 
 # Header lines of a file section that mean more than edited lines changed.
 STRUCTURAL = ("rename", "copy", "new mode", "old mode", "deleted file", "new file", "Binary", "GIT binary")
+# Those of them that an image file may have.
+IMAGE_STRUCTURAL = ("deleted file", "new file", "Binary")
 
 
 def is_plain_comment(line, comment, directives):
@@ -75,7 +83,7 @@ def yaml_tokens(text):
 
 
 def classify(diff, read):
-    """Return `comment-only` or `code: <reason>`.
+    """Return `no-code` or `code: <reason>`.
 
     `read(side, path)` returns a file's text, `side` being `base` or `head`.
     """
@@ -94,6 +102,8 @@ def classify(diff, read):
         elif line.startswith("@@"):
             in_hunk = True
         elif not in_hunk:
+            if IMAGE_FILE.search(path) and line.startswith(IMAGE_STRUCTURAL):
+                continue
             if line.startswith(STRUCTURAL):
                 return f"code: {path}: {line}"
         elif line.startswith(("+", "-")):
@@ -118,7 +128,7 @@ def classify(diff, read):
             return f"code: {yaml_path}: not parseable as YAML"
         if not same:
             return f"code: {yaml_path}: a YAML value changed (a `#` line inside a block scalar, such as a run: script)"
-    return "comment-only"
+    return "no-code"
 
 
 def github_reader(repo, base, head):

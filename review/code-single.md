@@ -8,7 +8,7 @@ findings are read from a file the workflow writes, because `gh pr view
 --comments` does not list inline review comments; a review without issues posts
 no comment, and every review ends with a structured result that the workflow
 checks; the session reviews alone, because this file serves pull requests that
-change only comments, and callers that chose `review-profile: single`.
+change only comments or images, and callers that chose `review-profile: single`.
 -->
 
 Provide a code review for a pull request. The workflow has written everything

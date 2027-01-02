@@ -236,13 +236,14 @@ jobs:
             fi
           fi
 
-          # A diff whose every changed line is blank or a whole-line comment
-          # (`//` in TypeScript, JavaScript, Go and proto, `#` in YAML) changes
-          # no behaviour, and the three review agents have nothing to find. The
+          # A diff that changes only blank lines, whole-line comments (`//` in
+          # TypeScript, JavaScript, Go and proto, `#` in YAML) and image files
+          # holds no code, and the three review agents have nothing to find. The
           # model, told that agents are required even for a small change, still
-          # launched none on frontend#1247 (a test comment) and frontend#1251 (a
-          # workflow comment), and the gate below correctly failed each run. The
-          # rule is computed by review/comment_only.py, not left to the model:
+          # launched none on frontend#1247 (a test comment), frontend#1251 (a
+          # workflow comment) and frontend#1566 (a push of two screenshot
+          # baselines), and the gate below correctly failed each run. The
+          # rule is computed by review/no_code.py, not left to the model:
           # such a diff takes the lighter code-single review, which requires no
           # agents. It reads the diff in scope, so a push of comments onto a
           # pull request already reviewed as code counts too (backend#1114).
@@ -259,14 +260,14 @@ jobs:
               diff=$(cat "$run_dir/pr.diff")
             fi
             if [ -n "$diff" ] \
-              && verdict=$(python3 -I .review-kit/kit/review/comment_only.py \
+              && verdict=$(python3 -I .review-kit/kit/review/no_code.py \
                 --repo "$REPO" --base "$scope_base" --head "$HEAD_SHA" <<<"$diff"); then
-              echo "Comment-only check: $verdict" >> "$GITHUB_STEP_SUMMARY"
-              if [ "$verdict" = comment-only ]; then
+              echo "No-code check: $verdict" >> "$GITHUB_STEP_SUMMARY"
+              if [ "$verdict" = no-code ]; then
                 kind=code-single
               fi
             else
-              echo "::warning::Could not check for a comment-only diff; reviewing it as code."
+              echo "::warning::Could not check for a diff without code; reviewing it as code."
             fi
           fi
 
@@ -392,8 +393,7 @@ jobs:
           # The review agents each instruction file requires: code.md step 1
           # and docs.md step 1. code-single.md is the fallback in which the
           # main session may review alone; the plan step also picks it for a
-          # diff of comments only (see "A pull request whose every changed
-          # line" there).
+          # diff without code (see "A diff that changes only" there).
           case "$KIND" in
             code) required=3 ;;
             code-single) required=0 ;;
